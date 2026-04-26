@@ -1,0 +1,35 @@
+version: '3.8'
+services:
+  db:
+    image: mariadb:10.11
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: spice_db
+      MYSQL_USER: spice_user
+      MYSQL_PASSWORD: spice_password
+    ports:
+      - "3307:3306" # Modificat aici: Host 3307 -> Container 3306
+    volumes:
+      - ./db-init:/docker-entrypoint-initdb.d # Aici punem scriptul SQL
+
+  backend:
+    build: ./backend
+    ports:
+      - "5000:5000"
+    environment:
+      - DB_HOST=db
+      - DB_USER=spice_user
+      - DB_PASSWORD=spice_password
+      - DB_NAME=spice_db
+      - JWT_SECRET=super_secret_spice_key
+    depends_on:
+      - db
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "8080:80" # Modificat aici: Host 8080 -> Container 80 (Nginx)
+      # Notă: Dacă nu folosești Nginx și ai rămas pe serverul de React dev, pune "8080:3000"
+    depends_on:
+      - backend

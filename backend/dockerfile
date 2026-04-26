@@ -1,0 +1,20 @@
+# backend/Dockerfile
+FROM node:18-alpine
+
+# Setăm directorul de lucru în container
+WORKDIR /app
+
+# Copiem fișierele de definiție a pachetelor
+COPY package*.json ./
+
+# Instalăm dependențele
+RUN npm install --production
+
+# Copiem restul codului sursă
+COPY . .
+
+# Expunem portul pe care rulează serverul (definit în server.js)
+EXPOSE 5000
+
+# Comanda de pornire
+CMD ["node", "server.js"]
