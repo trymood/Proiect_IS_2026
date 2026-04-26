@@ -1,0 +1,28 @@
+# Etapa 1: Build
+FROM node:18-alpine AS build
+
+WORKDIR /app
+
+# 1. Copiem tot codul din prima
+COPY . .
+
+# 2. ȘTERGEM forțat orice folder node_modules copiat accidental de pe calculatorul tău
+RUN rm -rf node_modules
+
+# 3. Instalăm pachetele de la zero, direct în interiorul containerului de Linux
+RUN npm install
+
+# 4. Rulăm build-ul (acum react-scripts va exista garantat)
+RUN npm run build
+
+# Etapa 2: Servire
+FROM nginx:stable-alpine
+
+COPY --from=build /app/build /usr/share/nginx/html
+
+# Copiez configurația nginx customizată pentru SPA routing
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+
+EXPOSE 80
+
+CMD ["nginx", "-g", "daemon off;"]
