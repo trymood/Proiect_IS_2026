@@ -10,7 +10,6 @@ export default function Home() {
     const token = localStorage.getItem('spice_token');
     const authConfig = { headers: { Authorization: `Bearer ${token}` } };
 
-    // Încărcăm datele utilizatorului la pornirea paginii
     useEffect(() => {
         if (token) {
             axios.get('http://localhost:5000/api/users/me', authConfig)
@@ -19,7 +18,6 @@ export default function Home() {
                 })
                 .catch(err => {
                     console.error("Eroare la preluarea datelor utilizatorului:", err);
-                    // Dacă token-ul este expirat sau invalid, îl ștergem
                     if (err.response && err.response.status === 401) {
                         handleLogout();
                     }
@@ -44,9 +42,9 @@ export default function Home() {
                     <input type="text" className="search-bar" placeholder="Search recipes, chefs, ingredients..." />
                     <nav className="nav-links">
                         <a href="#" className="nav-item">Feed</a>
-                        <a href="#" className="nav-item">My Recipes</a>
+                        {/* Butonul My Recipes a fost sters de aici */}
                         {token ? (
-                            <button className="btn-primary" onClick={() => alert('Funcționalitatea de postare este în lucru!')}>Post Recipe</button>
+                            <button className="btn-primary" onClick={() => alert('Functionalitatea este in lucru!')}>Post Recipe</button>
                         ) : (
                             <button className="btn-primary" onClick={() => navigate('/auth')}>Login / Register</button>
                         )}
@@ -55,10 +53,9 @@ export default function Home() {
             </header>
 
             <div className="app-container">
-                {/* MENIUL LATERAL STÂNGA */}
+                {/* MENIUL LATERAL STANGA */}
                 <aside className="sidebar-left">
                     <div className="profile-card">
-                        {/* Avatar dinamic: dacă există poză, o punem ca background */}
                         <div className="profile-avatar" style={{ 
                             backgroundImage: currentUser?.profile_pic ? `url(${currentUser.profile_pic})` : 'none',
                             backgroundSize: 'cover',
@@ -73,13 +70,13 @@ export default function Home() {
                             {!currentUser?.profile_pic && "No Pic"}
                         </div>
 
-                        {/* Nume dinamic */}
                         <h2>{currentUser ? currentUser.username : 'Vizitator'}</h2>
                         
+                        {/* Comentariul este acum corect plasat in afara expresiei */}
                         {token ? (
-                            <p className="view-profile-button" onClick={() => navigate('/profile')}>View profile</p>
+                            <p className="view-profile-button" onClick={() => navigate('/view-profile')}>View profile</p>
                         ) : (
-                            <p className="view-profile-button" onClick={() => navigate('/auth')}>Loghează-te</p>
+                            <p className="view-profile-button" onClick={() => navigate('/auth')}>Logheaza-te</p>
                         )}
 
                         <ul className="sidebar-menu">
@@ -102,7 +99,6 @@ export default function Home() {
                         </div>
                     )}
 
-                    {/* POSTĂRI STATICE (Exemple) */}
                     <article className="post">
                         <div className="post-header">
                             <div className="post-avatar"></div>
@@ -115,7 +111,7 @@ export default function Home() {
                             <h2 className="recipe-title">Rustic Garlic & Herb Focaccia</h2>
                             <p className="recipe-desc">Finally nailed the perfect crumb on this focaccia! The trick is letting the dough ferment in the fridge for 24 hours.</p>
                             <div className="post-image">
-                                <span>[Imagine: Focaccia proaspătă]</span>
+                                <span>[Imagine: Focaccia proaspata]</span>
                             </div>
                         </div>
                         <div className="post-actions">
