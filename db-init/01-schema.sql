@@ -25,6 +25,16 @@ CREATE TABLE role_upgrade_requests (
     FOREIGN KEY (user_id) REFERENCES users(id)
 );
 
+CREATE TABLE posts (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    description TEXT NOT NULL,
+    image LONGTEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
 -- Inserăm adminul de test. Parola este: password
 INSERT INTO users (username, email, password_hash, role, is_verified) 
 VALUES ('admin', 'admin@spice.ro', '$2a$12$R9h/cIPz0gi.URNNX3rub.Facz9r2zZw9Mlc.PadUVtFh59x8/vDq', 'ADMINISTRATOR', TRUE);

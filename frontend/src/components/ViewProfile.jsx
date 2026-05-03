@@ -5,6 +5,7 @@ import '../App.css';
 
 export default function ViewProfile() {
     const [userData, setUserData] = useState(null);
+    const [userPosts, setUserPosts] = useState([]);
     const navigate = useNavigate();
 
     const token = localStorage.getItem('spice_token');
@@ -13,11 +14,19 @@ export default function ViewProfile() {
     useEffect(() => {
         if (!token) {
             navigate('/auth');
-        } else {
-            axios.get('http://localhost:5000/api/users/me', authConfig)
-                .then(res => setUserData(res.data))
-                .catch(err => console.error("Eroare la incarcarea datelor", err));
-        }
+            return;
+        } 
+        
+        // Fetch user data
+        axios.get('http://localhost:5000/api/users/me', authConfig)
+            .then(res => setUserData(res.data))
+            .catch(err => console.error("Eroare la incarcarea datelor", err));
+
+        // Fetch user posts (Ensure your backend supports this route)
+        axios.get('http://localhost:5000/api/posts/user', authConfig)
+            .then(res => setUserPosts(res.data))
+            .catch(err => console.error("Eroare la incarcarea postarilor", err));
+
     }, [token, navigate]);
 
     if (!userData) {
@@ -36,8 +45,8 @@ export default function ViewProfile() {
                 </div>
             </header>
 
-            <div className="app-container" style={{ display: 'block', maxWidth: '600px', margin: '2rem auto' }}>
-                <div className="profile-card" style={{ textAlign: 'center', padding: '2rem' }}>
+            <div className="app-container" style={{ display: 'block', maxWidth: '800px', margin: '2rem auto' }}>
+                <div className="profile-card" style={{ textAlign: 'center', padding: '2rem', marginBottom: '2rem' }}>
                     <div className="profile-avatar" style={{ 
                         margin: '0 auto 1.5rem auto',
                         width: '120px',
@@ -67,6 +76,27 @@ export default function ViewProfile() {
                         Profile Settings
                     </button>
                 </div>
+
+                <h3>My Recipes</h3>
+                <hr style={{ border: 'none', borderBottom: '1px solid #ccc', margin: '1rem 0' }} />
+                
+                {userPosts.length === 0 ? (
+                    <p style={{ textAlign: 'center', color: 'var(--text-muted)' }}>You haven't posted any recipes yet.</p>
+                ) : (
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '20px' }}>
+                        {userPosts.map(post => (
+                            <article key={post.id} className="post" style={{ marginBottom: 0 }}>
+                                <div className="post-content" style={{ paddingTop: '1.2rem' }}>
+                                    <h2 className="recipe-title">{post.title}</h2>
+                                    <p className="recipe-desc">{post.description}</p>
+                                    {post.image && (
+                                        <div className="post-image" style={{ backgroundImage: `url(${post.image})`, backgroundSize: 'cover', backgroundPosition: 'center' }}></div>
+                                    )}
+                                </div>
+                            </article>
+                        ))}
+                    </div>
+                )}
             </div>
         </div>
     );

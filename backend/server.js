@@ -30,5 +30,6 @@ app.use((req, res, next) => {
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/users', require('./routes/users'));
 app.use('/api/admin', require('./routes/admin'));
+app.use('/api/posts', require('./routes/posts'));
 
 app.listen(5000, () => console.log('Backend SPICE pornit pe portul 5000'));
