@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 const mariadb = require('mariadb');
+const groupsRoutes = require('./routes/groups');
 require('dotenv').config();
 
 const app = express();
@@ -10,6 +11,7 @@ app.use(cors());
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
 
 // Conexiunea la baza de date
 const pool = mariadb.createPool({
@@ -30,5 +32,6 @@ app.use((req, res, next) => {
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/users', require('./routes/users'));
 app.use('/api/admin', require('./routes/admin'));
+app.use('/api/groups', groupsRoutes);
 
 app.listen(5000, () => console.log('Backend SPICE pornit pe portul 5000'));

@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import '../App.css';
+
 
 export default function Home() {
     const [currentUser, setCurrentUser] = useState(null);
@@ -85,7 +86,11 @@ export default function Home() {
                         <ul className="sidebar-menu">
                             <li><a href="#">Saved Recipes</a></li>
                             <li><a href="#">Messages</a></li>
-                            <li><a href="#">Communities</a></li>
+                          <li>
+        <Link to="/Groups" style={{ color: 'inherit', textDecoration: 'none' }}>
+            Communities TEST
+        </Link>
+    </li>   
                             {token && (
                                 <li><a href="#" onClick={handleLogout} style={{ color: 'red', fontWeight: 'bold' }}>Logout</a></li>
                             )}
