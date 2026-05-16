@@ -6,6 +6,8 @@ import Profile from './components/Profile';
 import ViewProfile from './components/ViewProfile';
 import AddPost from './components/AddPost';
 import AdminDashboard from './components/AdminDashboard';
+import SearchUsers from './components/SearchUsers';
+import ViewPost from './components/ViewPost';
 
 function App() {
   return (
@@ -16,8 +18,13 @@ function App() {
           <Route path="/auth" element={<Auth />} />
           <Route path="/view-profile" element={<ViewProfile />} />
           <Route path="/profile" element={<Profile />} />
+          <Route path="/search" element={<SearchUsers />} />
           <Route path="/add-post" element={<AddPost />} />
           <Route path="/admin" element={<AdminDashboard />} />
+          <Route path="/post/:id" element={<ViewPost />} />
+          
+          {/* ruta pentru profilurile publice*/}
+          <Route path="/user/:id" element={<ViewProfile />} />
         </Routes>
       </div>
     </Router>

@@ -25,7 +25,7 @@ export default function Profile() {
     const handleUpdate = async (e) => {
         e.preventDefault();
         if (passwords.password && passwords.password !== passwords.confirmPassword) {
-            setStatusMsg({ type: 'red', text: 'Parolele noi nu coincid!' });
+            setStatusMsg({ type: 'red', text: 'New passwords do not match!' });
             return;
         }
 
@@ -34,10 +34,10 @@ export default function Profile() {
                 ...userData,
                 password: passwords.password
             }, authConfig);
-            setStatusMsg({ type: 'green', text: 'Profilul a fost actualizat cu succes!' });
+            setStatusMsg({ type: 'green', text: 'Profile updated successfully!' });
             setPasswords({ password: '', confirmPassword: '' });
         } catch (err) {
-            setStatusMsg({ type: 'red', text: 'Eroare la salvarea datelor.' });
+            setStatusMsg({ type: 'red', text: 'Error saving data.' });
         }
     };
 
@@ -67,8 +67,8 @@ export default function Profile() {
             <div className="auth-body" style={{ minHeight: 'calc(100vh - 70px)', alignItems: 'flex-start', paddingTop: '50px' }}>
                 <div className="auth-container" style={{ maxWidth: '600px' }}>
                     <div className="auth-card" style={{ textAlign: 'left' }}>
-                        <h2>Setări Profil</h2>
-                        <p className="auth-subtitle">Modifică datele contului tău SPICE</p>
+                        <h2>Profile Settings</h2>
+                        <p className="auth-subtitle">Modify your SPICE account details</p>
 
                         {statusMsg.text && (
                             <div style={{ color: statusMsg.type, marginBottom: '20px', fontWeight: 'bold' }}>
@@ -89,40 +89,40 @@ export default function Profile() {
                                 </div>
                                 <input type="file" id="fileInput" hidden onChange={handleImageChange} accept="image/*" />
                                 <button type="button" className="btn-small" style={{marginTop: '10px'}} onClick={() => document.getElementById('fileInput').click()}>
-                                    Schimbă poza de profil
+                                    Change Profile Picture
                                 </button>
                             </div>
 
                             <div className="form-group">
-                                <label>Nume utilizator</label>
+                                <label>Username</label>
                                 <input type="text" className="form-control" value={userData.username} 
                                     onChange={(e) => setUserData({...userData, username: e.target.value})} />
                             </div>
 
                             <div className="form-group">
-                                <label>Vârstă</label>
+                                <label>Age</label>
                                 <input type="number" className="form-control" value={userData.age} 
                                     onChange={(e) => setUserData({...userData, age: e.target.value})} />
                             </div>
 
                             <hr style={{ margin: '30px 0', border: '0', borderTop: '1px solid #ccc' }} />
-                            <h3>Securitate</h3>
+                            <h3>Security</h3>
                             <div className="form-group">
-                                <label>Noua parolă (opțional)</label>
+                                <label>New Password (optional)</label>
                                 <input type="password" name="password" className="form-control" 
-                                    value={passwords.password} placeholder="Lasă gol dacă nu o schimbi"
+                                    value={passwords.password} placeholder="Leave blank if you don't want to change it"
                                     onChange={(e) => setPasswords({...passwords, password: e.target.value})} />
                             </div>
 
                             <div className="form-group">
-                                <label>Confirmă noua parolă</label>
+                                <label>Confirm New Password</label>
                                 <input type="password" name="confirmPassword" className="form-control" 
-                                    value={passwords.confirmPassword} placeholder="Repetă parola"
+                                    value={passwords.confirmPassword} placeholder="Re-enter new password"
                                     onChange={(e) => setPasswords({...passwords, confirmPassword: e.target.value})} />
                             </div>
 
                             <button type="submit" className="btn-primary auth-btn" style={{ backgroundColor: 'var(--secondary-color)' }}>
-                                Salvează Modificările
+                                Save Changes
                             </button>
                         </form>
                     </div>

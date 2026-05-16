@@ -7,7 +7,9 @@ export default function AddPost() {
     const navigate = useNavigate();
     const token = localStorage.getItem('spice_token');
     
-    const [postData, setPostData] = useState({ title: '', description: '', image: '' });
+    const [postData, setPostData] = useState({ title: '', description: '' });
+    const [imageFile, setImageFile] = useState(null); // Aici ținem fișierul fizic pentru backend
+    const [imagePreview, setImagePreview] = useState(null); // Aici ținem preview-ul pentru frontend
     const [error, setError] = useState('');
 
     useEffect(() => {
@@ -19,9 +21,12 @@ export default function AddPost() {
     const handleImageChange = (e) => {
         const file = e.target.files[0];
         if (file) {
+            setImageFile(file); // Salvăm fișierul real pentru trimitere
+
+            // Păstrăm logica ta de FileReader DOAR pentru a arăta utilizatorului un preview pe ecran
             const reader = new FileReader();
             reader.onloadend = () => {
-                setPostData({ ...postData, image: reader.result });
+                setImagePreview(reader.result);
             };
             reader.readAsDataURL(file);
         }
@@ -30,12 +35,25 @@ export default function AddPost() {
     const handleSubmit = async (e) => {
         e.preventDefault();
         try {
-            const authConfig = { headers: { Authorization: `Bearer ${token}` } };
-            // Asteptam ca backend-ul sa salveze postarea
-            await axios.post('http://localhost:5000/api/posts', postData, authConfig);
+            // Folosim FormData în loc de JSON pentru a putea trimite fișiere
+            const formData = new FormData();
+            formData.append('title', postData.title);
+            formData.append('description', postData.description);
+            
+            if (imageFile) {
+                formData.append('image', imageFile); 
+            }
+
+            // Trimitem cererea cu header-ul special 'multipart/form-data'
+            await axios.post('http://localhost:5000/api/posts', formData, {
+                headers: { 
+                    Authorization: `Bearer ${token}`,
+                    'Content-Type': 'multipart/form-data' 
+                }
+            });
             
             // Fara alerte! Redirectionam instantaneu inapoi pe Feed (Home)
-            navigate('/view-profile');
+            navigate('/');
         } catch (err) {
             setError(err.response?.data?.error || 'Error adding post.');
         }
@@ -89,9 +107,10 @@ export default function AddPost() {
                                     accept="image/*" 
                                     onChange={handleImageChange} 
                                 />
-                                {postData.image && (
+                                {/* Afișăm preview-ul imaginii dacă există */}
+                                {imagePreview && (
                                     <div style={{ marginTop: '10px' }}>
-                                        <img src={postData.image} alt="Preview" style={{ width: '100%', maxHeight: '200px', objectFit: 'cover', borderRadius: '10px' }} />
+                                        <img src={imagePreview} alt="Preview" style={{ width: '100%', maxHeight: '200px', objectFit: 'cover', borderRadius: '10px' }} />
                                     </div>
                                 )}
                             </div>
