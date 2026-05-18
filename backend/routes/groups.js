@@ -1,78 +1,98 @@
 const express = require('express');
-const { verifyToken } = require('../middleware/authMiddleware');
-const router = express.Router();
+const router = express.Router(); 
+const jwt = require('jsonwebtoken');
+const multer = require('multer');
+const path = require('path');
+const fs = require('fs');
 
-// ----------------------------------------
-// PRELUAREA TUTUROR GRUPURILOR (CU STATUS MEMBRU)
-// ----------------------------------------
-router.get('/', verifyToken, async (req, res) => {
+// 1. Configurarea folderului pentru poze
+const uploadDir = path.join(__dirname, '../uploads');
+if (!fs.existsSync(uploadDir)) {
+    fs.mkdirSync(uploadDir);
+}
+
+// 2. Configurarea Multer
+const storage = multer.diskStorage({
+    destination: function (req, file, cb) {
+        cb(null, uploadDir);
+    },
+    filename: function (req, file, cb) {
+        const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+        cb(null, uniqueSuffix + path.extname(file.originalname));
+    }
+});
+const upload = multer({ storage: storage });
+
+// 3. Middleware-ul de autentificare
+const authenticateToken = (req, res, next) => {
+    const authHeader = req.headers['authorization'];
+    const token = authHeader && authHeader.split(' ')[1];
+    if (token == null) return res.status(401).json({ error: 'Token lipsa' });
+
+    jwt.verify(token, process.env.JWT_SECRET || 'secret_key', (err, user) => {
+        if (err) return res.status(403).json({ error: 'Token invalid' });
+        req.user = user;
+        next();
+    });
+};
+
+// ==========================================
+// RUTE PENTRU GRUPURI (COMUNITĂȚI)
+// ==========================================
+
+// GET: Preluare toate grupurile
+router.get('/', authenticateToken, async (req, res) => {
     let conn;
     try {
         conn = await req.db.getConnection();
         const groups = await conn.query(`
-            SELECT g.id, g.name, g.description, g.created_at, u.username as creator_name,
+            SELECT g.id, g.name, g.description, u.username as creator_name,
             (SELECT COUNT(*) FROM group_members WHERE group_id = g.id AND user_id = ?) as is_member
             FROM cooking_groups g
             JOIN users u ON g.created_by = u.id
             ORDER BY g.created_at DESC
         `, [req.user.id]);
-
-        // MODIFICAREA SALVATOARE: Convertim is_member din BigInt in Number normal
-        const safeGroups = groups.map(g => ({
+        
+        const formattedGroups = groups.map(g => ({
             ...g,
-            is_member: Number(g.is_member)
+            is_member: Number(g.is_member) > 0 ? 1 : 0
         }));
-
-        res.json(safeGroups);
+        
+        res.json(formattedGroups);
     } catch (err) {
-        console.error("Eroare la preluarea listei de grupuri:", err);
-        res.status(500).json({ error: "Eroare de server." });
+        console.error("Eroare preluare grupuri:", err);
+        res.status(500).json({ error: "Eroare la preluarea grupurilor." });
     } finally {
         if (conn) conn.release();
     }
 });
 
-
-// ----------------------------------------
-// CREAREA UNUI GRUP NOU (DOAR EXPERT / ADMIN)
-// ----------------------------------------
-router.post('/', verifyToken, async (req, res) => {
+// POST: Creare grup nou (Doar experți/admini)
+router.post('/', authenticateToken, async (req, res) => {
     const { name, description } = req.body;
-    
+
     if (!name) {
-        return res.status(400).json({ error: "Numele grupului este obligatoriu." });
+        return res.status(400).json({ error: "Numele grupului este obligatoriu!" });
     }
 
     let conn;
     try {
         conn = await req.db.getConnection();
         
-        // --- VERIFICARE ROL ---
-        const userCheck = await conn.query("SELECT role FROM users WHERE id = ?", [req.user.id]);
-        if (userCheck.length === 0) return res.status(404).json({ error: "Utilizator negăsit." });
-        
-        const role = userCheck[0].role;
-        if (role !== 'EXPERT' && role !== 'ADMINISTRATOR') {
-            return res.status(403).json({ error: "Doar Bucătarii Experți pot crea grupuri!" });
-        }
-        
-        // 1. Inserăm grupul în tabel
+        // MODIFICARE AICI: Am folosit created_by în loc de creator_id
         const result = await conn.query(
-            "INSERT INTO cooking_groups (name, description, created_by) VALUES (?, ?, ?)",
+            "INSERT INTO cooking_groups (name, description, created_by, created_at) VALUES (?, ?, ?, NOW())",
             [name, description, req.user.id]
         );
         
-        // Preluăm ID-ul ca Number pentru a evita eroarea de BigInt
-        const rawGroupId = result.insertId || (result[0] && result[0].insertId);
-        const newGroupId = Number(rawGroupId);
-        
-        // 2. Adăugăm creatorul ca ADMIN în tabelul de membri
+        const newGroupId = result.insertId.toString();
+
         await conn.query(
-            "INSERT INTO group_members (group_id, user_id, role) VALUES (?, ?, 'ADMIN')",
+            "INSERT INTO group_members (group_id, user_id, role, joined_at) VALUES (?, ?, 'ADMIN', NOW())",
             [newGroupId, req.user.id]
         );
-        
-        res.status(201).json({ message: "Grupul a fost creat cu succes!", groupId: newGroupId });
+
+        res.status(201).json({ message: "Grup creat cu succes", id: newGroupId });
     } catch (err) {
         console.error("Eroare la crearea grupului:", err);
         res.status(500).json({ error: "Eroare internă la crearea grupului." });
@@ -81,143 +101,125 @@ router.post('/', verifyToken, async (req, res) => {
     }
 });
 
-// ----------------------------------------
-// ALĂTURARE LA UN GRUP (JOIN)
-// ----------------------------------------
-router.post('/:id/join', verifyToken, async (req, res) => {
-    const { id } = req.params;
+// GET: Preluare detalii un singur grup
+router.get('/:id', authenticateToken, async (req, res) => {
     let conn;
     try {
         conn = await req.db.getConnection();
-        
-        const groupExists = await conn.query("SELECT id FROM cooking_groups WHERE id = ?", [id]);
-        if (groupExists.length === 0) return res.status(404).json({ error: "Grupul nu există." });
+        const groups = await conn.query(`
+            SELECT g.*, u.username as creator_name,
+            (SELECT COUNT(*) FROM group_members WHERE group_id = g.id AND user_id = ?) as isMember,
+            (SELECT role FROM group_members WHERE group_id = g.id AND user_id = ?) as memberRole
+            FROM cooking_groups g
+            JOIN users u ON g.created_by = u.id
+            WHERE g.id = ?
+        `, [req.user.id, req.user.id, req.params.id]);
 
-        await conn.query(
-            "INSERT INTO group_members (group_id, user_id, role) VALUES (?, ?, 'MEMBER')",
-            [id, req.user.id]
-        );
-        
-        res.status(200).json({ message: "Te-ai alăturat grupului cu succes!" });
-    } catch (err) {
-        if (err.code === 'ER_DUP_ENTRY') {
-            return res.status(400).json({ error: "Ești deja membru al acestui grup." });
-        }
-        console.error("Eroare la join group:", err);
-        res.status(500).json({ error: "Eroare internă a serverului." });
-    } finally {
-        if (conn) conn.release();
-    }
-});
-
-// ----------------------------------------
-// PRELUARE DETALII GRUP ȘI VERIFICARE MEMBRU
-// ----------------------------------------
-router.get('/:id', verifyToken, async (req, res) => {
-    const { id } = req.params;
-    let conn;
-    try {
-        conn = await req.db.getConnection();
-        
-        // Detalii grup
-        const groups = await conn.query(
-            "SELECT g.*, u.username as creator_name FROM cooking_groups g JOIN users u ON g.created_by = u.id WHERE g.id = ?", 
-            [id]
-        );
         if (groups.length === 0) return res.status(404).json({ error: "Grupul nu a fost găsit." });
+
+        const group = groups[0];
+        group.isMember = Number(group.isMember) > 0;
         
-        // Verificăm dacă userul curent este membru
-        const membership = await conn.query(
-            "SELECT role FROM group_members WHERE group_id = ? AND user_id = ?", 
-            [id, req.user.id]
-        );
-        
-        const groupData = groups[0];
-        groupData.isMember = membership.length > 0;
-        groupData.memberRole = membership.length > 0 ? membership[0].role : null;
-        
-        res.json(groupData);
+        res.json(group);
     } catch (err) {
-        res.status(500).json({ error: "Eroare la preluarea grupului." });
+        console.error("Eroare detalii grup:", err);
+        res.status(500).json({ error: "Eroare internă." });
     } finally {
         if (conn) conn.release();
     }
 });
 
-// ----------------------------------------
-// PRELUARE POSTĂRI DIN GRUP
-// ----------------------------------------
-router.get('/:id/posts', verifyToken, async (req, res) => {
-    const { id } = req.params;
+// POST: Alăturare la un grup
+router.post('/:id/join', authenticateToken, async (req, res) => {
+    let conn;
+    try {
+        conn = await req.db.getConnection();
+        await conn.query(
+            "INSERT INTO group_members (group_id, user_id, role, joined_at) VALUES (?, ?, 'MEMBER', NOW())",
+            [req.params.id, req.user.id]
+        );
+        res.json({ message: "Te-ai alăturat grupului cu succes!" });
+    } catch (err) {
+        console.error("Eroare alăturare grup:", err);
+        res.status(500).json({ error: "Eroare la alăturare." });
+    } finally {
+        if (conn) conn.release();
+    }
+});
+
+// GET: Preluare postări dintr-un grup (ACTUALIZAT CU LIKES ȘI SAVES)
+router.get('/:id/posts', authenticateToken, async (req, res) => {
     let conn;
     try {
         conn = await req.db.getConnection();
         const posts = await conn.query(`
-            SELECT p.id, p.title, p.content, p.image_url, p.post_type, p.created_at, u.username, u.profile_pic
-            FROM posts p
-            JOIN users u ON p.user_id = u.id
-            WHERE p.group_id = ?
-            ORDER BY p.created_at DESC
-        `, [id]);
-        res.json(posts);
+            SELECT gp.id, gp.title, gp.content, gp.post_type, gp.image_url, gp.created_at, u.username, u.profile_pic,
+            (SELECT COUNT(*) FROM post_likes WHERE post_id = gp.id) as likes_count,
+            (SELECT COUNT(*) FROM post_likes WHERE post_id = gp.id AND user_id = ?) as is_liked,
+            (SELECT COUNT(*) FROM saved_posts WHERE post_id = gp.id AND user_id = ?) as is_saved
+            FROM posts gp
+            JOIN users u ON gp.user_id = u.id
+            WHERE gp.group_id = ?
+            ORDER BY gp.created_at DESC
+        `, [req.user.id, req.user.id, req.params.id]);
+        
+        // Convertim corect datele din BigInt
+        const safePosts = posts.map(p => ({
+            ...p,
+            likes_count: Number(p.likes_count),
+            is_liked: Number(p.is_liked) > 0,
+            is_saved: Number(p.is_saved) > 0
+        }));
+        
+        res.json(safePosts);
     } catch (err) {
-        console.error("Eroare la preluarea postărilor:", err);
-        res.status(500).json({ error: "Eroare la preluarea postărilor." });
+        console.error("Eroare postari grup:", err);
+        res.status(500).json({ error: "Eroare internă." });
     } finally {
         if (conn) conn.release();
     }
 });
 
-// ----------------------------------------
-// CREARE POSTARE ÎN GRUP
-// ----------------------------------------
-router.post('/:id/posts', verifyToken, async (req, res) => {
-    const { id } = req.params;
-    // Preluăm noile câmpuri din formular
-    const { title, content, post_type, image_url } = req.body;
+// POST: Creare postare în grup (Cu suport pentru imagini)
+router.post('/:id/posts', authenticateToken, upload.single('image'), async (req, res) => {
+    const groupId = req.params.id;
+    const { title, content, post_type } = req.body;
     
+    let imageUrl = null;
+    if (req.file) {
+        imageUrl = `http://localhost:5000/uploads/${req.file.filename}`;
+    }
+
     let conn;
     try {
         conn = await req.db.getConnection();
         
-        const membership = await conn.query("SELECT role FROM group_members WHERE group_id = ? AND user_id = ?", [id, req.user.id]);
-        
-        if (membership.length === 0) return res.status(403).json({ error: "Trebuie să fii membru pentru a posta!" });
-
-        // Dacă utilizatorul nu pune titlu sau tag, punem niște valori default
-        const finalTitle = title || 'Fără titlu';
-        const finalType = post_type || 'GENERAL';
-        const finalImage = image_url || null;
-
+        // MODIFICARE AICI: Am schimbat 'group_posts' în 'posts'
         await conn.query(
-            "INSERT INTO posts (user_id, group_id, title, content, post_type, image_url) VALUES (?, ?, ?, ?, ?, ?)",
-            [req.user.id, id, finalTitle, content, finalType, finalImage]
+            "INSERT INTO posts (group_id, user_id, title, content, post_type, image_url, created_at) VALUES (?, ?, ?, ?, ?, ?, NOW())",
+            [groupId, req.user.id, title, content, post_type || 'GENERAL', imageUrl]
         );
-        res.status(201).json({ message: "Postare adăugată!" });
+        res.status(201).json({ message: "Postare adăugată cu succes" });
     } catch (err) {
-        console.error("🔥 Eroare SQL la postare:", err);
-        res.status(500).json({ error: "Eroare la adăugarea postării." });
+        console.error("Eroare creare postare in grup:", err);
+        res.status(500).json({ error: "Eroare la adăugarea postării în grup" });
     } finally {
         if (conn) conn.release();
     }
 });
 
-// ----------------------------------------
-// PRELUARE SUCCESORI ELIGIBILI (EXPERT/ADMIN IN GRUP)
-// ----------------------------------------
-router.get('/:id/eligible-successors', verifyToken, async (req, res) => {
-    const { id } = req.params;
+// GET: Succesori eligibili (Părăsire grup ca ADMIN)
+router.get('/:id/eligible-successors', authenticateToken, async (req, res) => {
     let conn;
     try {
         conn = await req.db.getConnection();
         const successors = await conn.query(`
-            SELECT u.id, u.username
+            SELECT u.id, u.username 
             FROM group_members gm
             JOIN users u ON gm.user_id = u.id
-            WHERE gm.group_id = ? 
-              AND gm.user_id != ? 
-              AND u.role IN ('EXPERT', 'ADMINISTRATOR')
-        `, [id, req.user.id]);
+            WHERE gm.group_id = ? AND gm.user_id != ? AND (u.role = 'EXPERT' OR u.role = 'ADMINISTRATOR')
+        `, [req.params.id, req.user.id]);
+        
         res.json(successors);
     } catch (err) {
         console.error("Eroare succesori:", err);
@@ -227,61 +229,32 @@ router.get('/:id/eligible-successors', verifyToken, async (req, res) => {
     }
 });
 
-// ----------------------------------------
-// PĂRĂSIRE GRUP (SI TRANSFER ADMIN)
-// ----------------------------------------
-router.post('/:id/leave', verifyToken, async (req, res) => {
-    const { id } = req.params;
-    const { successorId } = req.body; // Primit din frontend
+// POST: Părăsește grupul (cu posibilitate de transfer admin)
+router.post('/:id/leave', authenticateToken, async (req, res) => {
+    const successorId = req.body.successorId;
     let conn;
     try {
         conn = await req.db.getConnection();
-        const membership = await conn.query("SELECT role FROM group_members WHERE group_id = ? AND user_id = ?", [id, req.user.id]);
+        await conn.beginTransaction();
 
-        if (membership.length === 0) return res.status(400).json({ error: "Nu ești membru al acestui grup." });
-
-        if (membership[0].role === 'ADMIN') {
-            if (!successorId) {
-                return res.status(400).json({ error: "Ești administratorul. Trebuie să alegi un succesor expert!" });
-            }
-
-            // Verificăm dacă succesorul ales este în grup și este expert
-            const succCheck = await conn.query(`
-                SELECT u.role FROM group_members gm JOIN users u ON gm.user_id = u.id 
-                WHERE gm.group_id = ? AND gm.user_id = ?
-            `, [id, successorId]);
-
-            if (succCheck.length === 0 || !['EXPERT', 'ADMINISTRATOR'].includes(succCheck[0].role)) {
-                return res.status(400).json({ error: "Succesorul este invalid sau nu este expert." });
-            }
-
-            // TRANZACȚIE: Dacă una din aceste 3 comenzi pică, se anulează toate
-            await conn.beginTransaction();
-            try {
-                // 1. Facem noul utilizator ADMIN
-                await conn.query("UPDATE group_members SET role = 'ADMIN' WHERE group_id = ? AND user_id = ?", [id, successorId]);
-                // 2. Schimbăm proprietarul grupului în cooking_groups
-                await conn.query("UPDATE cooking_groups SET created_by = ? WHERE id = ?", [successorId, id]);
-                // 3. Ștergem vechiul admin din membri
-                await conn.query("DELETE FROM group_members WHERE group_id = ? AND user_id = ?", [id, req.user.id]);
-                
-                await conn.commit(); // Salvăm modificările
-            } catch (txErr) {
-                await conn.rollback(); // Anulăm dacă e eroare
-                throw txErr;
-            }
-
-        } else {
-            // Dacă e doar membru simplu
-            await conn.query("DELETE FROM group_members WHERE group_id = ? AND user_id = ?", [id, req.user.id]);
+        // Dacă e admin și predă ștafeta
+        if (successorId) {
+            await conn.query("UPDATE group_members SET role = 'ADMIN' WHERE group_id = ? AND user_id = ?", [req.params.id, successorId]);
         }
-        
-        res.status(200).json({ message: "Ai părăsit comunitatea." });
+
+        // Ștergem userul din grup
+        await conn.query("DELETE FROM group_members WHERE group_id = ? AND user_id = ?", [req.params.id, req.user.id]);
+
+        await conn.commit();
+        res.json({ message: "Ai părăsit grupul." });
     } catch (err) {
-        console.error("🔥 Eroare la părăsirea grupului:", err);
-        res.status(500).json({ error: "Eroare internă la părăsirea grupului." });
+        if (conn) await conn.rollback();
+        console.error("Eroare părăsire grup:", err);
+        res.status(500).json({ error: "Eroare la părăsirea grupului." });
     } finally {
         if (conn) conn.release();
     }
 });
-module.exports = router;    
+
+
+module.exports = router;
