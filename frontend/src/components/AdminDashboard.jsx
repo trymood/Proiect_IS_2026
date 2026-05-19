@@ -29,21 +29,21 @@ export default function AdminDashboard() {
 
     const fetchUpgradeRequests = async () => {
         try {
-            const res = await axios.get('http://localhost:5000/api/admin/upgrade-requests', authConfig);
+            const res = await axios.get('http://192.168.1.4:5000/api/admin/upgrade-requests', authConfig);
             setRequests(res.data);
-        } catch (err) { console.error("Eroare cereri upgrade:", err); }
+        } catch (err) { console.error("Erorr upgrade requests:", err); }
     };
 
     const fetchUsers = async () => {
         try {
-            const res = await axios.get('http://localhost:5000/api/admin/users', authConfig);
+            const res = await axios.get('http://192.168.1.4:5000/api/admin/users', authConfig);
             setUsers(res.data);
-        } catch (err) { console.error("Eroare listă utilizatori:", err); }
+        } catch (err) { console.error("Erorr users list:", err); }
     };
 
     const handleApproval = async (id, action) => {
         try {
-            await axios.put(`http://localhost:5000/api/admin/upgrade-requests/${id}`, { status: action }, authConfig);
+            await axios.put(`http://192.168.1.4:5000/api/admin/upgrade-requests/${id}`, { status: action }, authConfig);
             alert(`Cerere ${action} cu succes!`);
             fetchUpgradeRequests();
         } catch (err) { alert('Eroare la procesare.'); }
@@ -63,7 +63,7 @@ export default function AdminDashboard() {
     const handleBlockToggle = async (userId, currentBlockStatus) => {
         try {
             await axios.put(
-                `http://localhost:5000/api/admin/users/${userId}/toggle-block`,
+                `http://192.168.1.4:5000/api/admin/users/${userId}/toggle-block`,
                 { is_blocked: !currentBlockStatus },
                 authConfig
             );
@@ -82,7 +82,7 @@ export default function AdminDashboard() {
         }
         try {
             await axios.put(
-                `http://localhost:5000/api/admin/users/${selectedUser.id}/change-password`,
+                `http://192.168.1.4:5000/api/admin/users/${selectedUser.id}/change-password`,
                 { newPassword: passwordFormData.newPassword },
                 authConfig
             );
@@ -95,7 +95,7 @@ export default function AdminDashboard() {
         e.preventDefault();
         try {
             await axios.put(
-                `http://localhost:5000/api/admin/users/${selectedUser.id}/update`,
+                `http://192.168.1.4:5000/api/admin/users/${selectedUser.id}/update`,
                 editFormData,
                 authConfig
             );
@@ -119,7 +119,7 @@ export default function AdminDashboard() {
 
     return (
         <div style={{ padding: '20px', fontFamily: 'Arial, sans-serif' }}>
-            <h2>🔐 Panou Administrator</h2>
+            <h2>Panou Administrator</h2>
 
             {/* CERERI UPGRADE */}
             <section style={{ marginBottom: '30px', padding: '15px', backgroundColor: '#f9f9f9', borderRadius: '5px' }}>
@@ -165,7 +165,7 @@ export default function AdminDashboard() {
                                 <td style={{ padding: '10px' }}>{user.email}</td>
                                 <td style={{ padding: '10px' }}>{user.role}</td>
                                 <td style={{ padding: '10px', fontWeight: 'bold', color: user.is_blocked ? 'red' : 'green' }}>
-                                    {user.is_blocked ? '🔒 Blocat' : '✓ Activ'}
+                                    {user.is_blocked ? 'Blocat' : '✓ Activ'}
                                 </td>
                                 <td style={{ padding: '10px' }}>
                                     <button
@@ -214,7 +214,7 @@ export default function AdminDashboard() {
                             <p><strong>Vârstă:</strong> {selectedUser.age}</p>
                             <p><strong>Rol:</strong> {selectedUser.role}</p>
                             <p><strong>Verificat:</strong> {selectedUser.is_verified ? 'Da' : 'Nu'}</p>
-                            <p><strong>Status:</strong> {selectedUser.is_blocked ? '🔒 Blocat' : '✓ Activ'}</p>
+                            <p><strong>Status:</strong> {selectedUser.is_blocked ? 'Blocat' : 'Activ'}</p>
                             <p><strong>Data Creării:</strong> {new Date(selectedUser.created_at).toLocaleDateString('ro-RO')}</p>
                         </div>
 
@@ -234,13 +234,13 @@ export default function AdminDashboard() {
                                     fontWeight: 'bold'
                                 }}
                             >
-                                {selectedUser.is_blocked ? '🔓 Deblochează' : '🔒 Blochează'} Utilizator
+                                {selectedUser.is_blocked ? 'Deblochează' : 'Blochează'} Utilizator
                             </button>
                         </div>
 
                         {/* SCHIMBARE PAROLĂ */}
                         <div style={{ marginBottom: '20px', padding: '15px', backgroundColor: '#fff3cd', borderRadius: '5px' }}>
-                            <h4>🔑 Schimbă Parolă</h4>
+                            <h4>Schimbă Parolă</h4>
                             <input
                                 type="password"
                                 placeholder="Introduceți parola nouă"
@@ -273,7 +273,7 @@ export default function AdminDashboard() {
 
                         {/* EDITARE DATE */}
                         <div style={{ marginBottom: '20px', padding: '15px', backgroundColor: '#e7f3ff', borderRadius: '5px' }}>
-                            <h4>✏️ Editează Date Utilizator</h4>
+                            <h4>Editează Date Utilizator</h4>
                             <form onSubmit={handleUserUpdate}>
                                 <div style={{ marginBottom: '10px' }}>
                                     <label style={{ display: 'block', marginBottom: '5px', fontWeight: 'bold' }}>Username:</label>
@@ -355,7 +355,7 @@ export default function AdminDashboard() {
                                         fontWeight: 'bold'
                                     }}
                                 >
-                                    💾 Salvează Modificări
+                                    Salvează Modificări
                                 </button>
                             </form>
                         </div>
@@ -373,7 +373,7 @@ export default function AdminDashboard() {
                                 width: '100%'
                             }}
                         >
-                            ✕ Închide
+                            Închide
                         </button>
                     </div>
                 </div>

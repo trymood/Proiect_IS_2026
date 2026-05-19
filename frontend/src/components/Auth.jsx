@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
-import '../App.css'; // Importăm stilurile globale
+import logo from '../assets/logo.svg';
+import '../App.css'; 
 
 export default function Auth() {
     const [isLogin, setIsLogin] = useState(true);
@@ -11,6 +12,9 @@ export default function Auth() {
     const [error, setError] = useState('');
     const [message, setMessage] = useState('');
     const navigate = useNavigate();
+
+    // IP Dinamic - funcționează perfect de pe orice device/rețea!
+    const baseUrl = `http://${window.location.hostname}:5000`;
 
     const handleChange = (e) => {
         setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -23,7 +27,7 @@ export default function Auth() {
 
         if (isLogin) {
             try {
-                const res = await axios.post('http://localhost:5000/api/auth/login', {
+                const res = await axios.post(`${baseUrl}/api/auth/login`, {
                     email: formData.email,
                     password: formData.password
                 });
@@ -34,7 +38,7 @@ export default function Auth() {
                 if (res.data.user.role === 'ADMINISTRATOR') {
                     navigate('/admin');
                 } else {
-                    navigate('/'); // Trimitem utilizatorul pe Feed (Home) după login
+                    navigate('/'); 
                 }
             } catch (err) {
                 setError(err.response?.data?.error || 'Eroare la autentificare.');
@@ -45,7 +49,7 @@ export default function Auth() {
                 return;
             }
             try {
-                const res = await axios.post('http://localhost:5000/api/auth/register', {
+                const res = await axios.post(`${baseUrl}/api/auth/register`, {
                     username: formData.username,
                     email: formData.email,
                     password: formData.password,
@@ -63,7 +67,7 @@ export default function Auth() {
         <div className="auth-body">
             <div className="auth-container">
                 <div className="auth-card">
-                    <h1 className="logo auth-logo">SPICE</h1>
+                    <img src={logo} alt="Spice Logo" className="auth-logo-img" style={{height: '60px', marginBottom: '20px'}} />
                     <h2>{isLogin ? 'Welcome Back' : 'Alătură-te SPICE'}</h2>
                     <p className="auth-subtitle">
                         {isLogin ? 'Loghează-te pentru a-ți împărtăși rețetele.' : 'Creează un cont pentru a descoperi comunitatea noastră.'}

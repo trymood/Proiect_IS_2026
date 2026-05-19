@@ -1,14 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
+import logo from '../assets/logo.svg'; 
 import '../App.css';
 
 export default function AddPost() {
     const navigate = useNavigate();
     const token = localStorage.getItem('spice_token');
     
-    const [postData, setPostData] = useState({ title: '', description: '', image: '' });
+    // Am modificat 'description' în 'content' pentru a se potrivi cu baza de date
+    const [postData, setPostData] = useState({ title: '', content: '' });
+    const [imageFile, setImageFile] = useState(null); 
+    const [imagePreview, setImagePreview] = useState(null); 
     const [error, setError] = useState('');
+
+    // IP DINAMIC
+    const baseUrl = `http://${window.location.hostname}:5000`;
 
     useEffect(() => {
         if (!token) {
@@ -19,9 +26,10 @@ export default function AddPost() {
     const handleImageChange = (e) => {
         const file = e.target.files[0];
         if (file) {
+            setImageFile(file);
             const reader = new FileReader();
             reader.onloadend = () => {
-                setPostData({ ...postData, image: reader.result });
+                setImagePreview(reader.result);
             };
             reader.readAsDataURL(file);
         }
@@ -30,23 +38,43 @@ export default function AddPost() {
     const handleSubmit = async (e) => {
         e.preventDefault();
         try {
-            const authConfig = { headers: { Authorization: `Bearer ${token}` } };
-            // Asteptam ca backend-ul sa salveze postarea
-            await axios.post('http://localhost:5000/api/posts', postData, authConfig);
+            const formData = new FormData();
+            formData.append('title', postData.title);
+            formData.append('content', postData.content); // Aici trimitem 'content'
+            formData.append('post_type', 'GENERAL'); // Baza de date cere un tip de postare
             
-            // Fara alerte! Redirectionam instantaneu inapoi pe Feed (Home)
-            navigate('/view-profile');
+            if (imageFile) {
+                formData.append('image', imageFile); 
+            }
+
+            // Am corectat ruta către /api/posts/create
+            await axios.post(`${baseUrl}/api/posts/create`, formData, {
+                headers: { 
+                    Authorization: `Bearer ${token}`,
+                    'Content-Type': 'multipart/form-data' 
+                }
+            });
+            
+            navigate('/');
         } catch (err) {
-            setError(err.response?.data?.error || 'Error adding post.');
+            setError(err.response?.data?.error || 'Eroare la adăugarea postării.');
         }
     };
 
     return (
         <div>
             <header className="navbar">
-                <div className="nav-container">
-                    <h1 className="logo" style={{ cursor: 'pointer' }} onClick={() => navigate('/')}>SPICE</h1>
-                    <button className="btn-primary" onClick={() => navigate('/')}>Back to Home</button>
+                <div className="nav-container" style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                    <img 
+                        src={logo} 
+                        alt="Spice Logo" 
+                        className="logo-img" 
+                        onClick={() => navigate('/')} 
+                    />
+                    <input type="text" className="search-bar" placeholder="Search recipes and users..." onClick={() => navigate('/search')} />
+                    <nav className="nav-links">
+                        <button className="btn-primary" onClick={() => navigate('/add-post')}>Post Recipe</button>
+                    </nav>
                 </div>
             </header>
 
@@ -76,8 +104,8 @@ export default function AddPost() {
                                     className="form-control" 
                                     rows="4" 
                                     required
-                                    value={postData.description}
-                                    onChange={(e) => setPostData({...postData, description: e.target.value})} 
+                                    value={postData.content}
+                                    onChange={(e) => setPostData({...postData, content: e.target.value})} 
                                 ></textarea>
                             </div>
 
@@ -89,9 +117,9 @@ export default function AddPost() {
                                     accept="image/*" 
                                     onChange={handleImageChange} 
                                 />
-                                {postData.image && (
+                                {imagePreview && (
                                     <div style={{ marginTop: '10px' }}>
-                                        <img src={postData.image} alt="Preview" style={{ width: '100%', maxHeight: '200px', objectFit: 'cover', borderRadius: '10px' }} />
+                                        <img src={imagePreview} alt="Preview" style={{ width: '100%', maxHeight: '200px', objectFit: 'cover', borderRadius: '10px' }} />
                                     </div>
                                 )}
                             </div>
