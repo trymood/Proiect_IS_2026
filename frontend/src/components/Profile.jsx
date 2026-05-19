@@ -16,9 +16,9 @@ export default function Profile() {
         if (!token) {
             navigate('/auth');
         } else {
-            axios.get('http://localhost:5000/api/users/me', authConfig)
+            axios.get('http://192.168.1.4:5000/api/users/me', authConfig)
                 .then(res => setUserData(res.data))
-                .catch(err => console.error("Eroare la încărcarea datelor", err));
+                .catch(err => console.error("Error loading user data", err));
         }
     }, [token, navigate]);
 
@@ -30,7 +30,7 @@ export default function Profile() {
         }
 
         try {
-            await axios.put('http://localhost:5000/api/users/profile', {
+            await axios.put('http://192.168.1.4:5000/api/users/profile', {
                 ...userData,
                 password: passwords.password
             }, authConfig);
@@ -58,11 +58,10 @@ export default function Profile() {
                 <div className="nav-container">
                     <h1 className="logo" style={{ cursor: 'pointer' }} onClick={() => navigate('/')}>SPICE</h1>
                     <nav className="nav-links">
-                        <a href="#" className="nav-item" onClick={() => navigate('/')}>Feed</a>
                         <button className="btn-primary" onClick={() => navigate('/')}>Back to Home</button>
                     </nav>
                 </div>
-            </header>
+            </header> 
 
             <div className="auth-body" style={{ minHeight: 'calc(100vh - 70px)', alignItems: 'flex-start', paddingTop: '50px' }}>
                 <div className="auth-container" style={{ maxWidth: '600px' }}>

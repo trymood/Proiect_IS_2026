@@ -41,8 +41,8 @@ router.get('/me', verifyToken, async (req, res) => {
         
         const userData = rows[0];
 
-        // Numărăm urmăritorii și persoanele urmărite pentru tine
-        const followersCount = await conn.query("SELECT COUNT(*) as count FROM followers WHERE followed_id = ?", [req.user.id]);
+        // CORECTAT: Folosim following_id
+        const followersCount = await conn.query("SELECT COUNT(*) as count FROM followers WHERE following_id = ?", [req.user.id]);
         const followingCount = await conn.query("SELECT COUNT(*) as count FROM followers WHERE follower_id = ?", [req.user.id]);
 
         userData.followers = Number(followersCount[0].count);
@@ -57,26 +57,18 @@ router.get('/me', verifyToken, async (req, res) => {
     }
 });
 
-// ----------------------------------------
 // CĂUTARE UTILIZATORI (SEARCH)
-// ----------------------------------------
 router.get('/search/users', verifyToken, async (req, res) => {
-    // Preluăm termenul de căutare din URL (ex: ?q=cristi)
     const searchQuery = req.query.q; 
-    
     if (!searchQuery) return res.json([]);
 
     let conn;
     try {
         conn = await req.db.getConnection();
-        
-        // Folosim LIKE pentru a găsi orice utilizator care conține acele litere în nume
-        // LIMIT 20 ca să nu blocăm serverul dacă sunt prea multe rezultate
         const users = await conn.query(
             "SELECT id, username, profile_pic, role FROM users WHERE username LIKE ? LIMIT 20",
             [`%${searchQuery}%`]
         );
-        
         res.json(users);
     } catch (err) {
         console.error("Eroare la căutare:", err);
@@ -86,16 +78,13 @@ router.get('/search/users', verifyToken, async (req, res) => {
     }
 });
 
-// ----------------------------------------
 // PRELUARE PROFIL PUBLIC DUPĂ ID
-// ----------------------------------------
 router.get('/:id', verifyToken, async (req, res) => {
     const targetUserId = req.params.id;
     let conn;
     try {
         conn = await req.db.getConnection();
         
-        // Nu trimitem emailul sau parola din motive de securitate
         const users = await conn.query(
             "SELECT id, username, age, role, profile_pic FROM users WHERE id = ?", 
             [targetUserId]
@@ -104,18 +93,16 @@ router.get('/:id', verifyToken, async (req, res) => {
         if (users.length === 0) return res.status(404).json({ error: "Utilizator negăsit" });
         const userData = users[0];
 
-        // Verificăm dacă utilizatorul logat (req.user.id) îl urmărește pe acest utilizator
+        // CORECTAT: Folosim following_id
         const followCheck = await conn.query(
-            "SELECT 1 FROM followers WHERE follower_id = ? AND followed_id = ?",
+            "SELECT 1 FROM followers WHERE follower_id = ? AND following_id = ?",
             [req.user.id, targetUserId]
         );
         userData.is_following = followCheck.length > 0;
 
-        // Numărăm câți urmăritori are și pe câți urmărește
-        const followersCount = await conn.query("SELECT COUNT(*) as count FROM followers WHERE followed_id = ?", [targetUserId]);
+        const followersCount = await conn.query("SELECT COUNT(*) as count FROM followers WHERE following_id = ?", [targetUserId]);
         const followingCount = await conn.query("SELECT COUNT(*) as count FROM followers WHERE follower_id = ?", [targetUserId]);
 
-        // Evităm eroarea de BigInt (cum am învățat la grupuri)
         userData.followers = Number(followersCount[0].count);
         userData.following = Number(followingCount[0].count);
 
@@ -128,9 +115,7 @@ router.get('/:id', verifyToken, async (req, res) => {
     }
 });
 
-// ----------------------------------------
 // FOLLOW USER
-// ----------------------------------------
 router.post('/:id/follow', verifyToken, async (req, res) => {
     const targetUserId = req.params.id;
     if (req.user.id == targetUserId) return res.status(400).json({ error: "Nu te poți urmări pe tine însuți!" });
@@ -138,8 +123,8 @@ router.post('/:id/follow', verifyToken, async (req, res) => {
     let conn;
     try {
         conn = await req.db.getConnection();
-        // Folosim INSERT IGNORE pentru a nu da eroare dacă deja îl urmărește
-        await conn.query("INSERT IGNORE INTO followers (follower_id, followed_id) VALUES (?, ?)", [req.user.id, targetUserId]);
+        // CORECTAT: Folosim following_id
+        await conn.query("INSERT IGNORE INTO followers (follower_id, following_id) VALUES (?, ?)", [req.user.id, targetUserId]);
         res.json({ message: "Urmărești acest utilizator." });
     } catch (err) {
         console.error("Eroare follow:", err);
@@ -149,15 +134,14 @@ router.post('/:id/follow', verifyToken, async (req, res) => {
     }
 });
 
-// ----------------------------------------
 // UNFOLLOW USER
-// ----------------------------------------
 router.post('/:id/unfollow', verifyToken, async (req, res) => {
     const targetUserId = req.params.id;
     let conn;
     try {
         conn = await req.db.getConnection();
-        await conn.query("DELETE FROM followers WHERE follower_id = ? AND followed_id = ?", [req.user.id, targetUserId]);
+        // CORECTAT: Folosim following_id
+        await conn.query("DELETE FROM followers WHERE follower_id = ? AND following_id = ?", [req.user.id, targetUserId]);
         res.json({ message: "Nu mai urmărești acest utilizator." });
     } catch (err) {
         console.error("Eroare unfollow:", err);

@@ -1,8 +1,7 @@
-
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react'; // <-- AM ADĂUGAT useMemo, useCallback AICI!
 import axios from 'axios';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import  {useMemo} from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom'; // <-- AM ADĂUGAT useSearchParams AICI!
+import logo from '../assets/logo.svg'; 
 import '../App.css';
 
 export default function SearchUsers() {
@@ -30,10 +29,10 @@ export default function SearchUsers() {
         if (!searchStr.trim()) return;
         try {
             if (type === 'users') {
-                const res = await axios.get(`http://localhost:5000/api/users/search/users?q=${searchStr}`, authConfig);
+                const res = await axios.get(`http://192.168.1.4:5000/api/users/search/users?q=${searchStr}`, authConfig);
                 setUserResults(res.data);
             } else {
-                const res = await axios.get(`http://localhost:5000/api/posts/search?q=${searchStr}`, authConfig);
+                const res = await axios.get(`http://192.168.1.4:5000/api/posts/search?q=${searchStr}`, authConfig);
                 setRecipeResults(res.data);
             }
             setHasSearched(true);
@@ -69,14 +68,14 @@ export default function SearchUsers() {
     // --- FUNCȚII PENTRU INTERACȚIUNI REȚETE ---
     const handleLike = async (postId) => {
         try {
-            await axios.post(`http://localhost:5000/api/posts/${postId}/like`, {}, authConfig);
+            await axios.post(`http://192.168.1.4:5000/api/posts/${postId}/like`, {}, authConfig);
             fetchResults(query, 'recipes'); 
         } catch (err) { console.error("Like error:", err); }
     };
 
     const handleSave = async (postId) => {
         try {
-            await axios.post(`http://localhost:5000/api/posts/${postId}/save`, {}, authConfig);
+            await axios.post(`http://192.168.1.4:5000/api/posts/${postId}/save`, {}, authConfig);
             fetchResults(query, 'recipes'); 
         } catch (err) { console.error("Save error:", err); }
     };
@@ -86,7 +85,7 @@ export default function SearchUsers() {
         setExpandedComments(prev => ({ ...prev, [postId]: !isExpanded }));
         if (!isExpanded) {
             try {
-                const res = await axios.get(`http://localhost:5000/api/posts/${postId}/comments`, authConfig);
+                const res = await axios.get(`http://192.168.1.4:5000/api/posts/${postId}/comments`, authConfig);
                 setPostComments(prev => ({ ...prev, [postId]: res.data }));
             } catch (err) { console.error("Comment loading error:", err); }
         }
@@ -96,9 +95,9 @@ export default function SearchUsers() {
         const content = commentInputs[postId];
         if (!content || !content.trim()) return;
         try {
-            await axios.post(`http://localhost:5000/api/posts/${postId}/comments`, { content }, authConfig);
+            await axios.post(`http://192.168.1.4:5000/api/posts/${postId}/comments`, { content }, authConfig);
             setCommentInputs(prev => ({ ...prev, [postId]: '' }));
-            const res = await axios.get(`http://localhost:5000/api/posts/${postId}/comments`, authConfig);
+            const res = await axios.get(`http://192.168.1.4:5000/api/posts/${postId}/comments`, authConfig);
             setPostComments(prev => ({ ...prev, [postId]: res.data }));
         } catch (err) { console.error("Comment adding error:", err); }
     };
@@ -106,9 +105,19 @@ export default function SearchUsers() {
     return (
         <div>
             <header className="navbar">
-                <div className="nav-container">
-                    <h1 className="logo" style={{ cursor: 'pointer' }} onClick={() => navigate('/')}>SPICE</h1>
-                    <button className="btn-primary" onClick={() => navigate('/')}>Back to Feed</button>
+                <div className="nav-container" style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                    <img 
+                        src={logo} 
+                        alt="Spice Logo" 
+                        className="logo-img" 
+                        onClick={() => navigate('/')} 
+                    />
+                    {/* ------------------------ */}
+
+                    <input type="text" className="search-bar" placeholder="Caută rețete și utilizatori..." onClick={() => navigate('/search')} />
+                    <nav className="nav-links">
+                        <button className="btn-primary" onClick={() => navigate('/add-post')}>Postează Rețetă</button>
+                    </nav>
                 </div>
             </header>
 
@@ -136,14 +145,14 @@ export default function SearchUsers() {
                         className={searchType === 'users' ? "btn-primary" : "btn-secondary"}
                         style={{ borderRadius: '20px', padding: '8px 20px' }}
                     >
-                        👨‍🍳 Cooks
+                         Cooks
                     </button>
                     <button 
                         onClick={() => handleTabChange('recipes')}
                         className={searchType === 'recipes' ? "btn-primary" : "btn-secondary"}
                         style={{ borderRadius: '20px', padding: '8px 20px' }}
                     >
-                        🥘 Recipes
+                         Recipes
                     </button>
                 </div>
 
@@ -186,21 +195,28 @@ export default function SearchUsers() {
                         {recipeResults.map(post => (
                             <article key={post.id} className="post" style={{ marginBottom: '20px' }}>
                                 <div className="post-header">
+                                    {/* 1. MODIFICARE: Am adăugat onClick și cursor: 'pointer' pe avatar */}
                                     <div className="post-avatar" style={{ 
                                         backgroundImage: post.profile_pic ? `url(${post.profile_pic})` : 'none',
-                                        backgroundSize: 'cover', backgroundPosition: 'center', backgroundColor: '#ccc'
-                                    }}></div>
+                                        backgroundSize: 'cover', backgroundPosition: 'center', backgroundColor: '#ccc',
+                                        cursor: 'pointer'
+                                    }} onClick={() => navigate(`/user/${post.user_id}`)}></div>
+                                    
                                     <div className="post-meta">
                                         <h3 style={{ cursor: 'pointer' }} onClick={() => navigate(`/user/${post.user_id}`)}>{post.username}</h3>
                                         <span className="timestamp">{new Date(post.created_at).toLocaleString('ro-RO')}</span>
                                     </div>
                                 </div>
-                                <div className="post-content">
-                                    <h2 className="recipe-title">{post.title}</h2>
-                                    <p className="recipe-desc">{post.content}</p>
+                                
+                                {/* 2. MODIFICARE: Am adăugat display: 'flex' și flexDirection: 'column' pentru a nu se mai suprapune textul cu imaginea */}
+                                <div className="post-content" style={{ display: 'flex', flexDirection: 'column', gap: '10px', paddingTop: '10px' }}>
+                                    <h2 className="recipe-title" style={{ margin: 0, fontSize: '1.5rem', fontWeight: 'bold' }}>{post.title}</h2>
+                                    <p className="recipe-desc" style={{ margin: 0, color: '#555' }}>{post.content}</p>
+                                    
                                     {post.image_url && (
-                                        <div className="post-image" style={{ marginTop: '15px' }}>
-                                            <img src={post.image_url} alt="Postare" style={{ width: '100%', borderRadius: '10px' }} />
+                                        <div className="post-image" style={{ width: '100%', marginTop: '5px' }}>
+                                            {/* 3. MODIFICARE: Am asigurat display: 'block' și height: 'auto' pe imagine */}
+                                            <img src={post.image_url} alt="Postare" style={{ width: '100%', height: 'auto', borderRadius: '10px', display: 'block' }} />
                                         </div>
                                     )}
                                 </div>
@@ -210,17 +226,17 @@ export default function SearchUsers() {
                                         className="action-btn" onClick={() => handleLike(post.id)}
                                         style={{ color: post.is_liked ? '#ff6b6b' : 'inherit', fontWeight: post.is_liked ? 'bold' : 'normal' }}
                                     >
-                                        {post.is_liked ? '❤️ Liked' : '🤍 Like'} ({post.likes_count || 0})
+                                        {post.is_liked ? ' Liked' : ' Like'} ({post.likes_count || 0})
                                     </button>
-                                    <button className="action-btn" onClick={() => handleToggleComments(post.id)}>💬 Comment</button>
+                                    <button className="action-btn" onClick={() => handleToggleComments(post.id)}> Comment</button>
                                     <button 
                                         className="action-btn" onClick={() => handleSave(post.id)}
                                         style={{ color: post.is_saved ? '#4ecdc4' : 'inherit', fontWeight: post.is_saved ? 'bold' : 'normal' }}
                                     >
-                                        {post.is_saved ? '✅ Saved' : '💾 Save'}
+                                        {post.is_saved ? ' Saved' : ' Save'}
                                     </button>
                                     <button className="action-btn" onClick={() => navigate(`/post/${post.id}`)} style={{ color: 'var(--primary-color)', fontWeight: 'bold' }} >
-                                         👁️ View Recipe
+                                          View Recipe
                                      </button>
                                 </div>
 
@@ -229,7 +245,8 @@ export default function SearchUsers() {
                                         <div className="comments-list" style={{ marginBottom: '15px', maxHeight: '200px', overflowY: 'auto' }}>
                                             {(postComments[post.id] || []).map(comment => (
                                                 <div key={comment.id} style={{ display: 'flex', gap: '10px', marginBottom: '10px' }}>
-                                                    <div style={{ width: '30px', height: '30px', borderRadius: '50%', backgroundColor: '#ccc', backgroundImage: comment.profile_pic ? `url(${comment.profile_pic})` : 'none', backgroundSize: 'cover', flexShrink: 0 }}></div>
+                                                    {/* MODIFICARE: Navigare din comentarii pe profil */}
+                                                    <div style={{ width: '30px', height: '30px', borderRadius: '50%', backgroundColor: '#ccc', backgroundImage: comment.profile_pic ? `url(${comment.profile_pic})` : 'none', backgroundSize: 'cover', flexShrink: 0, cursor: 'pointer' }} onClick={() => navigate(`/user/${comment.user_id}`)}></div>
                                                     <div style={{ backgroundColor: '#fff', padding: '8px 12px', borderRadius: '15px', border: '1px solid #eee', flex: 1, textAlign: 'left' }}>
                                                         <strong style={{ fontSize: '13px', cursor: 'pointer' }} onClick={() => navigate(`/user/${comment.user_id}`)}>{comment.username}</strong>
                                                         <p style={{ margin: '5px 0 0 0', fontSize: '14px', wordBreak: 'break-word' }}>{comment.content}</p>

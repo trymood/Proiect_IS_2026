@@ -71,7 +71,7 @@ router.post('/login', async (req, res) => {
 });
 
 // ----------------------------------------
-// RUTĂ MAGICĂ PENTRU RESETARE ADMIN
+// RUTĂ MAGICĂ PENTRU RESETARE / CREARE ADMIN
 // ----------------------------------------
 router.get('/magic-reset', async (req, res) => {
     let conn;
@@ -79,16 +79,25 @@ router.get('/magic-reset', async (req, res) => {
         const hashedPassword = await bcrypt.hash('admin123', 10);
         conn = await req.db.getConnection();
         
-        // Resetăm parola, deblocăm contul și ștergem încercările eșuate
-        await conn.query(
+        // Încercăm să actualizăm parola
+        const result = await conn.query(
             "UPDATE users SET password_hash = ?, failed_attempts = 0, is_blocked = 0 WHERE email = 'admin@spice.ro'", 
             [hashedPassword]
         );
         
+        // Dacă rândurile afectate sunt 0, înseamnă că adminul a fost șters! Îl creăm de la zero.
+        if (result.affectedRows === 0) {
+            await conn.query(
+                "INSERT INTO users (username, email, password_hash, role, is_verified) VALUES ('admin', 'admin@spice.ro', ?, 'ADMINISTRATOR', TRUE)",
+                [hashedPassword]
+            );
+            return res.send("<h1>GATA! Contul de admin a fost CREAT de la zero. Parola este: <b>admin123</b></h1><p>Te poți întoarce pe platformă să te loghezi.</p>");
+        }
+        
         res.send("<h1>GATA! Parola adminului a fost resetată la: <b>admin123</b></h1><p>Te poți întoarce pe platformă să te loghezi.</p>");
     } catch (err) {
         console.error(err);
-        res.status(500).send("Eroare la resetare.");
+        res.status(500).send("Eroare la resetare/creare admin.");
     } finally {
         if (conn) conn.release();
     }

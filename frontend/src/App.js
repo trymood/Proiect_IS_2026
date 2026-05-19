@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import Home from './components/Home';
 import Auth from './components/Auth';
@@ -11,6 +11,8 @@ import ViewPost from './components/ViewPost';
 import Groups from './components/Groups';
 import PublicProfile from './components/PublicProfile';
 import GroupPage from './components/GroupPage';
+import SavedRecipes from './components/SavedRecipes';
+import Chat from './components/Chat';
 
 function App() {
   return (
@@ -25,12 +27,15 @@ function App() {
           <Route path="/add-post" element={<AddPost />} />
           <Route path="/admin" element={<AdminDashboard />} />
           <Route path="/post/:id" element={<ViewPost />} />
-          
+          <Route path="/saved-recipes" element={<SavedRecipes />} />
+          <Route path="/chat" element={<Chat />} />
+          <Route path="/chat/:id" element={<Chat />} />
+
           {/* ruta pentru profilurile publice*/}
           <Route path="/user/:id" element={<ViewProfile />} />
           <Route path="/groups" element={<Groups />} />
-          <Route path="/user/:id" element={<PublicProfile />} />
           <Route path="/groups/:id" element={<GroupPage />} />
+          
         </Routes>
       </div>
     </Router>

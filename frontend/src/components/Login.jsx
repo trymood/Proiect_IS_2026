@@ -9,13 +9,13 @@ export default function Login() {
     const handleLogin = async (e) => {
         e.preventDefault();
         try {
-            const response = await axios.post('http://localhost:5000/api/auth/login', { email, password });
+            const response = await axios.post('http://192.168.1.4:5000/api/auth/login', { email, password });
             // Salvăm token-ul local [cite: 139]
             localStorage.setItem('spice_token', response.data.token);
-            alert('Logare reușită! Redirectare spre Dashboard...');
+            alert('Login successful!'); // Feedback vizual pentru utilizator
             // window.location.href = '/dashboard';
         } catch (err) {
-            setError(err.response?.data?.error || 'Eroare la logare');
+            setError(err.response?.data?.error || 'Error during login');
             // Gestionează eroarea Soft Block [cite: 198]
         }
     };
@@ -26,8 +26,8 @@ export default function Login() {
             {error && <p style={{ color: 'red' }}>{error}</p>}
             <form onSubmit={handleLogin}>
                 <input type="email" placeholder="Email" onChange={e => setEmail(e.target.value)} required /><br/>
-                <input type="password" placeholder="Parola" onChange={e => setPassword(e.target.value)} required /><br/>
-                <button type="submit">Intră în cont</button>
+                <input type="password" placeholder="Password" onChange={e => setPassword(e.target.value)} required /><br/>
+                <button type="submit">Log In</button>
             </form>
         </div>
     );

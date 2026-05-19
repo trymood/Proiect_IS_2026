@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import axios from 'axios';
 import { useParams, useNavigate } from 'react-router-dom';
+import logo from '../assets/logo.svg'; // <-- ACEST IMPORT LIPSEA
 import '../App.css';
 
 export default function ViewProfile() {
@@ -9,32 +10,37 @@ export default function ViewProfile() {
     const [userData, setUserData] = useState(null);
     const [userPosts, setUserPosts] = useState([]);
     
-    // STATE-URI PENTRU COMENTARII
     const [expandedComments, setExpandedComments] = useState({});
     const [postComments, setPostComments] = useState({});
     const [commentInputs, setCommentInputs] = useState({});
 
     const isOwnProfile = !id; 
     const token = localStorage.getItem('spice_token');
-    const authConfig = { headers: { Authorization: `Bearer ${token}` } };
+    
+    const authConfig = useMemo(() => {
+        return token ? { headers: { Authorization: `Bearer ${token}` } } : {};
+    }, [token]);
+
+    // IP Dinamic pentru a rula perfect pe orice rețea
+    const baseUrl = `http://${window.location.hostname}:5000`;
 
     const fetchUserPosts = useCallback(async () => {
         try {
             const postsUrl = isOwnProfile 
-                ? 'http://localhost:5000/api/posts/user' 
-                : `http://localhost:5000/api/posts/user/${id}`;
+                ? `${baseUrl}/api/posts/user` 
+                : `${baseUrl}/api/posts/user/${id}`;
             const postsRes = await axios.get(postsUrl, authConfig);
             setUserPosts(postsRes.data);
         } catch (err) {
             console.error("Error loading posts", err);
         }
-    }, [isOwnProfile, id, authConfig]);
+    }, [isOwnProfile, id, authConfig, baseUrl]);
 
     const fetchProfileData = useCallback(async () => {
         try {
             const profileUrl = isOwnProfile 
-                ? 'http://localhost:5000/api/users/me' 
-                : `http://localhost:5000/api/users/${id}`;
+                ? `${baseUrl}/api/users/me` 
+                : `${baseUrl}/api/users/${id}`;
             
             const res = await axios.get(profileUrl, authConfig);
             setUserData(res.data);
@@ -42,7 +48,7 @@ export default function ViewProfile() {
         } catch (err) {
             console.error("Error loading profile data", err);
         }
-    }, [isOwnProfile, id, authConfig, fetchUserPosts]);
+    }, [isOwnProfile, id, authConfig, fetchUserPosts, baseUrl]);
 
     useEffect(() => {
         if (!token) {
@@ -55,9 +61,9 @@ export default function ViewProfile() {
     const handleFollowToggle = async () => {
         try {
             if (userData.is_following) {
-                await axios.post(`http://localhost:5000/api/users/${id}/unfollow`, {}, authConfig);
+                await axios.post(`${baseUrl}/api/users/${id}/unfollow`, {}, authConfig);
             } else {
-                await axios.post(`http://localhost:5000/api/users/${id}/follow`, {}, authConfig);
+                await axios.post(`${baseUrl}/api/users/${id}/follow`, {}, authConfig);
             }
             fetchProfileData(); 
         } catch (err) {
@@ -65,23 +71,18 @@ export default function ViewProfile() {
         }
     };
 
-    // INTERACȚIUNI POSTĂRI
     const handleLike = async (postId) => {
         try {
-            await axios.post(`http://localhost:5000/api/posts/${postId}/like`, {}, authConfig);
+            await axios.post(`${baseUrl}/api/posts/${postId}/like`, {}, authConfig);
             fetchUserPosts(); 
-        } catch (err) {
-            console.error("Error liking post", err);
-        }
+        } catch (err) { console.error("Error liking post", err); }
     };
 
     const handleSave = async (postId) => {
         try {
-            await axios.post(`http://localhost:5000/api/posts/${postId}/save`, {}, authConfig);
+            await axios.post(`${baseUrl}/api/posts/${postId}/save`, {}, authConfig);
             fetchUserPosts(); 
-        } catch (err) {
-            console.error("Error saving post", err);
-        }
+        } catch (err) { console.error("Error saving post", err); }
     };
 
     const handleToggleComments = async (postId) => {
@@ -90,11 +91,9 @@ export default function ViewProfile() {
 
         if (!isExpanded) {
             try {
-                const res = await axios.get(`http://localhost:5000/api/posts/${postId}/comments`, authConfig);
+                const res = await axios.get(`${baseUrl}/api/posts/${postId}/comments`, authConfig);
                 setPostComments(prev => ({ ...prev, [postId]: res.data }));
-            } catch (err) {
-                console.error("Error loading comments", err);
-            }
+            } catch (err) { console.error("Error loading comments", err); }
         }
     };
 
@@ -103,14 +102,11 @@ export default function ViewProfile() {
         if (!content || !content.trim()) return;
 
         try {
-            await axios.post(`http://localhost:5000/api/posts/${postId}/comments`, { content }, authConfig);
+            await axios.post(`${baseUrl}/api/posts/${postId}/comments`, { content }, authConfig);
             setCommentInputs(prev => ({ ...prev, [postId]: '' }));
-            
-            const res = await axios.get(`http://localhost:5000/api/posts/${postId}/comments`, authConfig);
+            const res = await axios.get(`${baseUrl}/api/posts/${postId}/comments`, authConfig);
             setPostComments(prev => ({ ...prev, [postId]: res.data }));
-        } catch (err) {
-            console.error("Error adding comment", err);
-        }
+        } catch (err) { console.error("Error adding comment", err); }
     };
 
     if (!userData) {
@@ -120,49 +116,36 @@ export default function ViewProfile() {
     return (
         <div>
             <header className="navbar">
-                <div className="nav-container">
-                    <h1 className="logo" style={{ cursor: 'pointer' }} onClick={() => navigate('/')}>SPICE</h1>
-                    <nav className="nav-links">
-                        <button className="btn-primary" onClick={() => navigate('/')}>Back</button>
-                    </nav>
+                <div className="nav-container" style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                    <img 
+                        src={logo} 
+                        alt="Spice Logo" 
+                        className="logo-img" 
+                        onClick={() => navigate('/')} 
+                        />
+                        {/* ------------------------ */}
+            
+                        <input type="text" className="search-bar" placeholder="Caută rețete și utilizatori..." onClick={() => navigate('/search')} />
+                        <nav className="nav-links">
+                            <button className="btn-primary" onClick={() => navigate('/add-post')}>Postează Rețetă</button>
+                        </nav>
                 </div>
             </header>
 
             <div className="app-container" style={{ display: 'block', maxWidth: '800px', margin: '2rem auto' }}>
-                {/* MODIFICARE: Am schimbat stilul profile-card pentru a folosi FLEXBOX.
-                   display: 'flex', flexDirection: 'column', alignItems: 'center'
-                   Acest lucru garanteaza ca elementele sunt aliniate pe centru vertical si nu se suprapun.
-                */}
                 <div className="profile-card" style={{ 
-                    display: 'flex', 
-                    flexDirection: 'column', 
-                    alignItems: 'center', 
-                    padding: '2rem', 
-                    marginBottom: '2rem',
-                    backgroundColor: '#fff',
-                    borderRadius: '10px',
-                    boxShadow: '0 4px 8px rgba(0,0,0,0.1)'
+                    display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '2rem', 
+                    marginBottom: '2rem', backgroundColor: '#fff', borderRadius: '10px', boxShadow: '0 4px 8px rgba(0,0,0,0.1)'
                 }}>
-                    {/* MODIFICARE: margin simpler pentru Flexbox: marginBottom: '1rem' */}
                     <div className="profile-avatar" style={{ 
-                        marginBottom: '1rem', 
-                        width: '120px', 
-                        height: '120px',
+                        marginBottom: '1rem', width: '120px', height: '120px',
                         backgroundImage: userData.profile_pic ? `url(${userData.profile_pic})` : 'none',
-                        backgroundSize: 'cover', 
-                        backgroundPosition: 'center', 
-                        backgroundColor: '#ccc',
-                        display: 'flex', 
-                        alignItems: 'center', 
-                        justifyContent: 'center', 
-                        fontSize: '14px', 
-                        color: '#666',
-                        borderRadius: '50%' // Asiguram ca e rotund
+                        backgroundSize: 'cover', backgroundPosition: 'center', backgroundColor: '#ccc',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '14px', color: '#666', borderRadius: '50%'
                     }}>
                         {!userData.profile_pic && "No Pic"}
                     </div>
 
-                    {/* MODIFICARE: Margini mai clare pentru text */}
                     <h2 style={{ margin: '0 0 10px 0', fontSize: '24px' }}>{userData.username}</h2>
                     {isOwnProfile && <p style={{ color: 'var(--text-muted)', margin: '0 0 5px 0' }}>Email: {userData.email}</p>}
                     
@@ -170,7 +153,6 @@ export default function ViewProfile() {
                         Rank: <strong>{userData.role}</strong> | Age: {userData.age}
                     </p>
 
-                    {/* Statistici Urmăritori */}
                     <div style={{ display: 'flex', justifyContent: 'center', gap: '20px', marginBottom: '20px', width: '100%', maxWidth: '300px' }}>
                         <div style={{ textAlign: 'center', flex: 1 }}>
                             <div style={{ fontWeight: 'bold', fontSize: '18px' }}>{userData.followers || 0}</div>
@@ -182,22 +164,34 @@ export default function ViewProfile() {
                         </div>
                     </div>
 
+                    {/* BUTOANELE DE ACȚIUNE */}
                     {isOwnProfile ? (
                         <button className="btn-secondary" onClick={() => navigate('/profile')} style={{ width: '100%', maxWidth: '250px' }}>
                             Profile Settings
                         </button>
                     ) : (
-                        <button 
-                            className={userData.is_following ? "btn-secondary" : "btn-primary"} 
-                            onClick={handleFollowToggle} 
-                            style={{ width: '100%', maxWidth: '250px' }}
-                        >
-                            {userData.is_following ? "Stop Following" : "Follow"}
-                        </button>
+                        <div style={{ display: 'flex', gap: '10px', width: '100%', maxWidth: '350px' }}>
+                            <button 
+                                className={userData.is_following ? "btn-secondary" : "btn-primary"} 
+                                onClick={handleFollowToggle} 
+                                style={{ flex: 1 }}
+                            >
+                                {userData.is_following ? " Unfollow" : " Follow"}
+                            </button>
+                            
+                            {/* Butonul TĂU de Mesaj! */}
+                            <button 
+                                className="btn-primary" 
+                                onClick={() => navigate(`/chat/${userData.id}`)}
+                                style={{ backgroundColor: '#4ecdc4', borderColor: '#4ecdc4', flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px' }}
+                            >
+                                 Mesaj
+                            </button>
+                        </div>
                     )}
                 </div>
 
-                {/* Secțiunea de postări */}
+                {/* Restul codului pentru postări rămâne neschimbat... */}
                 <h3>{isOwnProfile ? "My Recipes" : `Recipes by ${userData.username}`}</h3>
                 <hr style={{ border: 'none', borderBottom: '1px solid #ccc', margin: '1rem 0' }} />
                 
@@ -223,11 +217,11 @@ export default function ViewProfile() {
                                         onClick={() => handleLike(post.id)}
                                         style={{ color: post.is_liked ? '#ff6b6b' : 'inherit', fontWeight: post.is_liked ? 'bold' : 'normal' }}
                                     >
-                                        {post.is_liked ? '❤️ Liked' : '🤍 Like'} ({post.likes_count || 0})
+                                        {post.is_liked ? ' Liked' : ' Like'} ({post.likes_count || 0})
                                     </button>
                                     
                                     <button className="action-btn" onClick={() => handleToggleComments(post.id)}>
-                                        💬 Comment
+                                         Comment
                                     </button>
                                     
                                     <button 
@@ -235,11 +229,10 @@ export default function ViewProfile() {
                                         onClick={() => handleSave(post.id)}
                                         style={{ color: post.is_saved ? '#4ecdc4' : 'inherit', fontWeight: post.is_saved ? 'bold' : 'normal' }}
                                     >
-                                        {post.is_saved ? '✅ Saved' : '💾 Save'}
+                                        {post.is_saved ? ' Saved' : ' Save'}
                                     </button>
                                 </div>
 
-                                {/* SECȚIUNEA DE COMENTARII ASCUNSA */}
                                 {expandedComments[post.id] && (
                                     <div className="comments-section" style={{ padding: '15px', borderTop: '1px solid #eee', backgroundColor: '#fafafa' }}>
                                         <div className="comments-list" style={{ marginBottom: '15px', maxHeight: '200px', overflowY: 'auto' }}>

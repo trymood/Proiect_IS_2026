@@ -17,7 +17,7 @@ export default function ViewPost() {
 
     const fetchPostDetails = useCallback(async () => {
         try {
-            const res = await axios.get(`http://localhost:5000/api/posts/single/${id}`, authConfig);
+            const res = await axios.get(`http://192.168.1.4:5000/api/posts/single/${id}`, authConfig);
             setPost(res.data);
         } catch (err) {
             console.error("Error loading recipe:", err);
@@ -28,7 +28,7 @@ export default function ViewPost() {
 
     const fetchComments = useCallback(async () => {
         try {
-            const res = await axios.get(`http://localhost:5000/api/posts/${id}/comments`, authConfig);
+            const res = await axios.get(`http://192.168.1.4:5000/api/posts/${id}/comments`, authConfig);
             setComments(res.data);
         } catch (err) {
             console.error("Error loading comments:", err);
@@ -46,14 +46,14 @@ export default function ViewPost() {
 
     const handleLike = async () => {
         try {
-            await axios.post(`http://localhost:5000/api/posts/${post.id}/like`, {}, authConfig);
+            await axios.post(`http://192.168.1.4:5000/api/posts/${post.id}/like`, {}, authConfig);
             fetchPostDetails(); 
         } catch (err) { console.error(err); }
     };
 
     const handleSave = async () => {
         try {
-            await axios.post(`http://localhost:5000/api/posts/${post.id}/save`, {}, authConfig);
+            await axios.post(`http://192.168.1.4:5000/api/posts/${post.id}/save`, {}, authConfig);
             fetchPostDetails(); 
         } catch (err) { console.error(err); }
     };
@@ -63,7 +63,7 @@ export default function ViewPost() {
         if (!commentInput.trim()) return;
 
         try {
-            await axios.post(`http://localhost:5000/api/posts/${post.id}/comments`, { content: commentInput }, authConfig);
+            await axios.post(`http://192.168.1.4:5000/api/posts/${post.id}/comments`, { content: commentInput }, authConfig);
             setCommentInput('');
             fetchComments(); // Reîncărcăm lista de comentarii
         } catch (err) { console.error(err); }
@@ -109,13 +109,13 @@ export default function ViewPost() {
                     {/* Acțiuni */}
                     <div className="post-actions" style={{ borderTop: '1px solid #eee', marginTop: '20px', paddingTop: '15px' }}>
                         <button className="action-btn" onClick={handleLike} style={{ color: post.is_liked ? '#ff6b6b' : 'inherit', fontWeight: post.is_liked ? 'bold' : 'normal' }}>
-                            {post.is_liked ? '❤️ Liked' : '🤍 Like'} ({post.likes_count || 0})
+                            {post.is_liked ? ' Liked' : ' Like'} ({post.likes_count || 0})
                         </button>
                         <button className="action-btn" style={{ fontWeight: 'bold', color: 'var(--secondary-color)' }}>
-                            💬 Comments ({comments.length})
+                             Comments ({comments.length})
                         </button>
                         <button className="action-btn" onClick={handleSave} style={{ color: post.is_saved ? '#4ecdc4' : 'inherit', fontWeight: post.is_saved ? 'bold' : 'normal' }}>
-                            {post.is_saved ? '✅ Saved' : '💾 Save Recipe'}
+                            {post.is_saved ? ' Saved' : ' Save Recipe'}
                         </button>
                     </div>
 

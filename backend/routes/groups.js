@@ -187,7 +187,7 @@ router.post('/:id/posts', authenticateToken, upload.single('image'), async (req,
     
     let imageUrl = null;
     if (req.file) {
-        imageUrl = `http://localhost:5000/uploads/${req.file.filename}`;
+        imageUrl = `http://${req.hostname}:5000/uploads/${req.file.filename}`;
     }
 
     let conn;

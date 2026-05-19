@@ -11,19 +11,19 @@ if (!fs.existsSync(uploadDir)) {
     fs.mkdirSync(uploadDir);
 }
 
-// Configurare Multer pentru salvarea fișierelor
+// Configurare Multer pentru salvarea fișierelor de imagini
 const storage = multer.diskStorage({
     destination: function (req, file, cb) {
         cb(null, uploadDir);
     },
     filename: function (req, file, cb) {
-        // Generăm un nume unic folosind data curentă + extensia originală
         const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
         cb(null, uniqueSuffix + path.extname(file.originalname));
     }
 });
 const upload = multer({ storage: storage });
 
+// Middleware pentru autentificare inclus direct în rute
 const authenticateToken = (req, res, next) => {
     const authHeader = req.headers['authorization'];
     const token = authHeader && authHeader.split(' ')[1];
@@ -37,249 +37,221 @@ const authenticateToken = (req, res, next) => {
 };
 
 // ----------------------------------------
-// GET: FEED PRINCIPAL
+// 1. GET: FEED-UL PRINCIPAL (HOME)
 // ----------------------------------------
 router.get('/feed', authenticateToken, async (req, res) => {
     let conn;
     try {
         conn = await req.db.getConnection();
+        const userId = req.user.id;
+
+        // Selectăm postările utilizatorului logat + ale celor urmăriți, excluzând grupurile
         const posts = await conn.query(`
-            SELECT p.id, p.title, p.content, p.image_url, p.created_at, u.username, u.profile_pic,
-            (SELECT COUNT(*) FROM post_likes WHERE post_id = p.id) as likes_count,
-            (SELECT COUNT(*) FROM post_likes WHERE post_id = p.id AND user_id = ?) as is_liked,
-            (SELECT COUNT(*) FROM saved_posts WHERE post_id = p.id AND user_id = ?) as is_saved
+            SELECT p.id, p.user_id, p.group_id, p.title, p.content, p.image_url, p.created_at, p.post_type,
+                   u.username, u.profile_pic,
+                   (SELECT COUNT(*) FROM post_likes WHERE post_id = p.id) as likes_count,
+                   (SELECT COUNT(*) FROM post_likes WHERE post_id = p.id AND user_id = ?) as is_liked,
+                   (SELECT COUNT(*) FROM saved_posts WHERE post_id = p.id AND user_id = ?) as is_saved
             FROM posts p
             JOIN users u ON p.user_id = u.id
-            WHERE p.user_id IN (SELECT followed_id FROM followers WHERE follower_id = ?)
-               OR p.user_id = ?
+            WHERE (p.user_id IN (SELECT following_id FROM followers WHERE follower_id = ?) OR p.user_id = ?)
+              AND p.group_id IS NULL
             ORDER BY p.created_at DESC
-        `, [req.user.id, req.user.id, req.user.id, req.user.id]);
-        
-        // Evităm problema cu BigInt 
+        `, [userId, userId, userId, userId]);
+
         const safePosts = posts.map(p => ({
             ...p,
             likes_count: Number(p.likes_count),
             is_liked: Number(p.is_liked) > 0,
             is_saved: Number(p.is_saved) > 0
         }));
-        
+
         res.json(safePosts);
     } catch (err) {
-        console.error("Eroare feed:", err);
-        res.status(500).json({ error: 'Eroare la încărcarea feed-ului.' });
+        console.error("Eroare la preluarea feed-ului:", err);
+        res.status(500).json({ error: 'Eroare la preluarea postărilor din feed.' });
     } finally {
         if (conn) conn.release();
     }
 });
+
 // ----------------------------------------
-// GET: CĂUTARE REȚETE (DUPĂ TITLU SAU CONȚINUT/INGREDIENTE)
+// 2. GET: REȚETE SALVATE DE UTILIZATOR
+// ----------------------------------------
+router.get('/saved', authenticateToken, async (req, res) => {
+    let conn;
+    try {
+        conn = await req.db.getConnection();
+        const userId = req.user.id;
+
+        const posts = await conn.query(`
+            SELECT p.id, p.user_id, p.group_id, p.title, p.content, p.image_url, p.created_at, p.post_type,
+                   u.username, u.profile_pic,
+                   cg.name AS group_name,
+                   (SELECT COUNT(*) FROM post_likes WHERE post_id = p.id) as likes_count,
+                   (SELECT COUNT(*) FROM post_likes WHERE post_id = p.id AND user_id = ?) as is_liked,
+                   1 as is_saved
+            FROM saved_posts sp
+            JOIN posts p ON sp.post_id = p.id
+            JOIN users u ON p.user_id = u.id
+            LEFT JOIN cooking_groups cg ON p.group_id = cg.id
+            WHERE sp.user_id = ?
+            ORDER BY sp.saved_at DESC
+        `, [userId, userId]);
+
+        const safePosts = posts.map(p => ({
+            ...p,
+            likes_count: Number(p.likes_count),
+            is_liked: Number(p.is_liked) > 0,
+            is_saved: true
+        }));
+
+        res.json(safePosts);
+    } catch (err) {
+        console.error("Eroare la rețete salvate:", err);
+        res.status(500).json({ error: 'Eroare la încărcarea rețetelor salvate.' });
+    } finally {
+        if (conn) conn.release();
+    }
+});
+
+// ----------------------------------------
+// 3. GET: CĂUTARE REȚETE
 // ----------------------------------------
 router.get('/search', authenticateToken, async (req, res) => {
-    const searchQuery = req.query.q;
-    if (!searchQuery) return res.json([]);
-
+    const q = req.query.q || '';
     let conn;
     try {
         conn = await req.db.getConnection();
-        // Folosim % pentru a căuta oriunde în text
-        const searchTerm = `%${searchQuery}%`;
-        
+        const userId = req.user.id;
+
         const posts = await conn.query(`
-            SELECT p.id, p.title, p.content, p.image_url, p.created_at, u.username, u.profile_pic,
-            (SELECT COUNT(*) FROM post_likes WHERE post_id = p.id) as likes_count,
-            (SELECT COUNT(*) FROM post_likes WHERE post_id = p.id AND user_id = ?) as is_liked,
-            (SELECT COUNT(*) FROM saved_posts WHERE post_id = p.id AND user_id = ?) as is_saved
+            SELECT p.id, p.user_id, p.group_id, p.title, p.content, p.image_url, p.created_at, p.post_type,
+                   u.username, u.profile_pic,
+                   (SELECT COUNT(*) FROM post_likes WHERE post_id = p.id) as likes_count,
+                   (SELECT COUNT(*) FROM post_likes WHERE post_id = p.id AND user_id = ?) as is_liked,
+                   (SELECT COUNT(*) FROM saved_posts WHERE post_id = p.id AND user_id = ?) as is_saved
             FROM posts p
             JOIN users u ON p.user_id = u.id
-            WHERE p.title LIKE ? OR p.content LIKE ?
+            WHERE (p.title LIKE ? OR p.content LIKE ?) AND p.group_id IS NULL
             ORDER BY p.created_at DESC
-        `, [req.user.id, req.user.id, searchTerm, searchTerm]);
-        
+        `, [userId, userId, `%${q}%`, `%${q}%`]);
+
         const safePosts = posts.map(p => ({
             ...p,
             likes_count: Number(p.likes_count),
             is_liked: Number(p.is_liked) > 0,
             is_saved: Number(p.is_saved) > 0
         }));
-        
+
         res.json(safePosts);
     } catch (err) {
-        console.error("Eroare căutare rețete:", err);
-        res.status(500).json({ error: 'Eroare la căutarea rețetelor.' });
+        res.status(500).json({ error: err.message });
     } finally {
         if (conn) conn.release();
     }
 });
 
 // ----------------------------------------
-// POST: CREARE POSTARE NOUĂ (CU SUPORT PENTRU FIȘIERE)
+// 4. POST: CREARE POSTARE NOUĂ (GLOBALĂ)
 // ----------------------------------------
-// Adăugăm 'upload.single("image")' ca middleware
-router.post('/', authenticateToken, upload.single('image'), async (req, res) => {
-    // Când folosim fișiere, datele vin din req.body (textul) și req.file (fișierul)
-    const { title, description } = req.body;
-    
-    // Verificăm dacă utilizatorul a încărcat un fișier fizic sau a trimis un URL/text simplu
-    let imageUrl = req.body.image || null; 
+router.post('/create', authenticateToken, upload.single('image'), async (req, res) => {
+    const { title, content, post_type } = req.body;
+    const userId = req.user.id;
+    let imageUrl = null;
+
     if (req.file) {
-        imageUrl = `http://localhost:5000/uploads/${req.file.filename}`;
-    }
-
-    if (!title || !description) return res.status(400).json({ error: 'Titlul și descrierea sunt obligatorii.' });
-
-    let conn;
-    try {
-        conn = await req.db.getConnection();
-        const result = await conn.query(
-            'INSERT INTO posts (user_id, title, content, image_url, created_at) VALUES (?, ?, ?, ?, NOW())',
-            [req.user.id, title, description, imageUrl]
-        );
-        res.status(201).json({ message: 'Postare adăugată!', id: result.insertId.toString() });
-    } catch (err) {
-        console.error("Eroare salvare postare:", err);
-        res.status(500).json({ error: 'Eroare internă.' });
-    } finally {
-        if (conn) conn.release();
-    }
-});
-
-// ----------------------------------------
-// POST: TOGGLE LIKE
-// ----------------------------------------
-router.post('/:id/like', authenticateToken, async (req, res) => {
-    const postId = req.params.id;
-    let conn;
-    try {
-        conn = await req.db.getConnection();
-        const existing = await conn.query("SELECT * FROM post_likes WHERE user_id = ? AND post_id = ?", [req.user.id, postId]);
-        
-        if (existing.length > 0) {
-            await conn.query("DELETE FROM post_likes WHERE user_id = ? AND post_id = ?", [req.user.id, postId]);
-            res.json({ message: "Unliked" });
-        } else {
-            await conn.query("INSERT INTO post_likes (user_id, post_id) VALUES (?, ?)", [req.user.id, postId]);
-            res.json({ message: "Liked" });
-        }
-    } catch (err) {
-        res.status(500).json({ error: 'Eroare la like.' });
-    } finally {
-        if (conn) conn.release();
-    }
-});
-
-// ----------------------------------------
-// POST: TOGGLE SAVE RECIPE
-// ----------------------------------------
-router.post('/:id/save', authenticateToken, async (req, res) => {
-    const postId = req.params.id;
-    let conn;
-    try {
-        conn = await req.db.getConnection();
-        const existing = await conn.query("SELECT * FROM saved_posts WHERE user_id = ? AND post_id = ?", [req.user.id, postId]);
-        
-        if (existing.length > 0) {
-            await conn.query("DELETE FROM saved_posts WHERE user_id = ? AND post_id = ?", [req.user.id, postId]);
-            res.json({ message: "Unsaved" });
-        } else {
-            await conn.query("INSERT INTO saved_posts (user_id, post_id) VALUES (?, ?)", [req.user.id, postId]);
-            res.json({ message: "Saved" });
-        }
-    } catch (err) {
-        res.status(500).json({ error: 'Eroare la salvare.' });
-    } finally {
-        if (conn) conn.release();
-    }
-});
-
-
-// ----------------------------------------
-// GET: POSTĂRI PENTRU UN PROFIL SPECIFIC (CU STATISTICI DE INTERACȚIUNE)
-// ----------------------------------------
-router.get('/user/:targetId?', authenticateToken, async (req, res) => {
-    const targetUserId = req.params.targetId || req.user.id;
-    let conn;
-    try {
-        conn = await req.db.getConnection();
-        // Adăugăm sub-interogările pentru counts, la fel ca la feed
-        const posts = await conn.query(`
-            SELECT p.id, p.title, p.content, p.image_url, p.created_at,
-            (SELECT COUNT(*) FROM post_likes WHERE post_id = p.id) as likes_count,
-            (SELECT COUNT(*) FROM post_likes WHERE post_id = p.id AND user_id = ?) as is_liked,
-            (SELECT COUNT(*) FROM saved_posts WHERE post_id = p.id AND user_id = ?) as is_saved
-            FROM posts p
-            WHERE p.user_id = ? 
-            ORDER BY p.created_at DESC
-        `, [req.user.id, req.user.id, targetUserId]);
-        
-        // Evităm problema cu BigInt conversion
-        const safePosts = posts.map(p => ({
-            ...p,
-            likes_count: Number(p.likes_count),
-            is_liked: Number(p.is_liked) > 0,
-            is_saved: Number(p.is_saved) > 0
-        }));
-        
-        res.json(safePosts);
-    } catch (err) {
-        console.error("Eroare postări profil:", err);
-        res.status(500).json({ error: 'Eroare la preluarea postărilor.' });
-    } finally {
-        if (conn) conn.release();
-    }
-});
-// ----------------------------------------
-// GET: PRELUARE COMENTARII PENTRU O POSTARE
-// ----------------------------------------
-router.get('/:id/comments', authenticateToken, async (req, res) => {
-    const postId = req.params.id;
-    let conn;
-    try {
-        conn = await req.db.getConnection();
-        const comments = await conn.query(`
-            SELECT c.id, c.content, c.created_at, u.username, u.profile_pic
-            FROM comments c
-            JOIN users u ON c.user_id = u.id
-            WHERE c.post_id = ?
-            ORDER BY c.created_at ASC
-        `, [postId]);
-        res.json(comments);
-    } catch (err) {
-        console.error("Eroare preluare comentarii:", err);
-        res.status(500).json({ error: 'Eroare la preluarea comentariilor.' });
-    } finally {
-        if (conn) conn.release();
-    }
-});
-
-// ----------------------------------------
-// POST: ADĂUGARE COMENTARIU
-// ----------------------------------------
-router.post('/:id/comments', authenticateToken, async (req, res) => {
-    const postId = req.params.id;
-    const { content } = req.body;
-    
-    if (!content || !content.trim()) {
-        return res.status(400).json({ error: 'Comentariul nu poate fi gol.' });
+        imageUrl = `http://${req.hostname}:5000/uploads/${req.file.filename}`;
     }
 
     let conn;
     try {
         conn = await req.db.getConnection();
         await conn.query(
-            "INSERT INTO comments (post_id, user_id, content, created_at) VALUES (?, ?, ?, NOW())",
-            [postId, req.user.id, content]
+            "INSERT INTO posts (user_id, title, content, image_url, post_type) VALUES (?, ?, ?, ?, ?)",
+            [userId, title, content, imageUrl, post_type || 'GENERAL']
         );
-        res.status(201).json({ message: "Comentariu adăugat!" });
+        res.json({ success: true, message: 'Postare creata cu succes!' });
     } catch (err) {
-        console.error("Eroare adăugare comentariu:", err);
-        res.status(500).json({ error: 'Eroare internă la adăugarea comentariului.' });
+        res.status(500).json({ error: err.message });
     } finally {
         if (conn) conn.release();
     }
 });
 
 // ----------------------------------------
-// GET: PRELUARE O SINGURĂ POSTARE DUPĂ ID (DETALII REȚETĂ)
+// 5. GET: POSTĂRILE MELE (PROPRII)
+// ----------------------------------------
+router.get('/user', authenticateToken, async (req, res) => {
+    let conn;
+    try {
+        conn = await req.db.getConnection();
+        const userId = req.user.id;
+
+        const posts = await conn.query(`
+            SELECT p.id, p.title, p.content, p.image_url, p.created_at, u.username, u.profile_pic, p.user_id,
+            (SELECT COUNT(*) FROM post_likes WHERE post_id = p.id) as likes_count,
+            (SELECT COUNT(*) FROM post_likes WHERE post_id = p.id AND user_id = ?) as is_liked,
+            (SELECT COUNT(*) FROM saved_posts WHERE post_id = p.id AND user_id = ?) as is_saved
+            FROM posts p
+            JOIN users u ON p.user_id = u.id
+            WHERE p.user_id = ? AND p.group_id IS NULL
+            ORDER BY p.created_at DESC
+        `, [userId, userId, userId]);
+
+        const safePosts = posts.map(p => ({
+            ...p,
+            likes_count: Number(p.likes_count),
+            is_liked: Number(p.is_liked) > 0,
+            is_saved: Number(p.is_saved) > 0
+        }));
+
+        res.json(safePosts);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    } finally {
+        if (conn) conn.release();
+    }
+});
+
+// ----------------------------------------
+// 6. GET: POSTĂRILE UNUI ANUMIT UTILIZATOR DUPĂ ID
+// ----------------------------------------
+router.get('/user/:id', authenticateToken, async (req, res) => {
+    let conn;
+    try {
+        conn = await req.db.getConnection();
+        const targetUserId = req.params.id;
+        const currentUserId = req.user.id;
+
+        const posts = await conn.query(`
+            SELECT p.id, p.title, p.content, p.image_url, p.created_at, u.username, u.profile_pic, p.user_id,
+            (SELECT COUNT(*) FROM post_likes WHERE post_id = p.id) as likes_count,
+            (SELECT COUNT(*) FROM post_likes WHERE post_id = p.id AND user_id = ?) as is_liked,
+            (SELECT COUNT(*) FROM saved_posts WHERE post_id = p.id AND user_id = ?) as is_saved
+            FROM posts p
+            JOIN users u ON p.user_id = u.id
+            WHERE p.user_id = ? AND p.group_id IS NULL
+            ORDER BY p.created_at DESC
+        `, [currentUserId, currentUserId, targetUserId]);
+
+        const safePosts = posts.map(p => ({
+            ...p,
+            likes_count: Number(p.likes_count),
+            is_liked: Number(p.is_liked) > 0,
+            is_saved: Number(p.is_saved) > 0
+        }));
+
+        res.json(safePosts);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    } finally {
+        if (conn) conn.release();
+    }
+});
+
+// ----------------------------------------
+// 7. GET: O SINGURĂ POSTARE (DETALII REȚETĂ)
 // ----------------------------------------
 router.get('/single/:id', authenticateToken, async (req, res) => {
     const postId = req.params.id;
@@ -300,7 +272,6 @@ router.get('/single/:id', authenticateToken, async (req, res) => {
             return res.status(404).json({ error: 'Rețeta nu a fost găsită.' });
         }
 
-        // Conversie sigură BigInt -> Number
         const post = posts[0];
         post.likes_count = Number(post.likes_count);
         post.is_liked = Number(post.is_liked) > 0;
@@ -308,10 +279,110 @@ router.get('/single/:id', authenticateToken, async (req, res) => {
 
         res.json(post);
     } catch (err) {
-        console.error("Eroare preluare rețetă unică:", err);
-        res.status(500).json({ error: 'Eroare la încărcarea detaliilor rețetei.' });
+        res.status(500).json({ error: err.message });
     } finally {
         if (conn) conn.release();
     }
 });
+
+// ----------------------------------------
+// 8. POST: LIKE / UNLIKE POSTARE
+// ----------------------------------------
+router.post('/:id/like', authenticateToken, async (req, res) => {
+    const postId = req.params.id;
+    const userId = req.user.id;
+    let conn;
+    try {
+        conn = await req.db.getConnection();
+        const existing = await conn.query("SELECT * FROM post_likes WHERE post_id = ? AND user_id = ?", [postId, userId]);
+        
+        if (existing.length > 0) {
+            await conn.query("DELETE FROM post_likes WHERE post_id = ? AND user_id = ?", [postId, userId]);
+            res.json({ is_liked: false });
+        } else {
+            await conn.query("INSERT INTO post_likes (post_id, user_id) VALUES (?, ?)", [postId, userId]);
+            res.json({ is_liked: true });
+        }
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    } finally {
+        if (conn) conn.release();
+    }
+});
+
+// ----------------------------------------
+// 9. POST: SAVE / UNSAVE REȚETĂ
+// ----------------------------------------
+router.post('/:id/save', authenticateToken, async (req, res) => {
+    const postId = req.params.id;
+    const userId = req.user.id;
+    let conn;
+    try {
+        conn = await req.db.getConnection();
+        const existing = await conn.query("SELECT * FROM saved_posts WHERE post_id = ? AND user_id = ?", [postId, userId]);
+        
+        if (existing.length > 0) {
+            await conn.query("DELETE FROM saved_posts WHERE post_id = ? AND user_id = ?", [postId, userId]);
+            res.json({ is_saved: false });
+        } else {
+            await conn.query("INSERT INTO saved_posts (post_id, user_id) VALUES (?, ?)", [postId, userId]);
+            res.json({ is_saved: true });
+        }
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    } finally {
+        if (conn) conn.release();
+    }
+});
+
+// ----------------------------------------
+// 10. GET: COMENTARIILE UNEI POSTĂRI
+// ----------------------------------------
+router.get('/:id/comments', authenticateToken, async (req, res) => {
+    const postId = req.params.id;
+    let conn;
+    try {
+        conn = await req.db.getConnection();
+        const comments = await conn.query(`
+            SELECT pc.id, pc.content, pc.created_at, pc.user_id, u.username, u.profile_pic
+            FROM comments pc
+            JOIN users u ON pc.user_id = u.id
+            WHERE pc.post_id = ?
+            ORDER BY pc.created_at ASC
+        `, [postId]);
+        res.json(comments);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    } finally {
+        if (conn) conn.release();
+    }
+});
+
+// ----------------------------------------
+// 11. POST: ADĂUGARE COMENTARIU NOU
+// ----------------------------------------
+router.post('/:id/comments', authenticateToken, async (req, res) => {
+    const postId = req.params.id;
+    const userId = req.user.id;
+    const { content } = req.body;
+
+    if (!content || !content.trim()) {
+        return res.status(400).json({ error: 'Comentariul nu poate fi gol.' });
+    }
+
+    let conn;
+    try {
+        conn = await req.db.getConnection();
+        await conn.query(
+            "INSERT INTO comments (post_id, user_id, content) VALUES (?, ?, ?)",
+            [postId, userId, content]
+        );
+        res.json({ success: true, message: 'Comentariu adaugat cu succes!' });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    } finally {
+        if (conn) conn.release();
+    }
+});
+
 module.exports = router;

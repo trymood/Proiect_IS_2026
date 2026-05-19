@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import axios from 'axios';
 import { useNavigate, Link } from 'react-router-dom';
+import logo from '../assets/logo.svg';
 import '../App.css';
-
 
 export default function Home() {
     const [currentUser, setCurrentUser] = useState(null);
@@ -15,12 +15,14 @@ export default function Home() {
 
     const token = localStorage.getItem('spice_token');
     
-    // Use useMemo to prevent search resets
     const authConfig = useMemo(() => {
         return token ? { headers: { Authorization: `Bearer ${token}` } } : {};
     }, [token]);
 
     const [navSearchQuery, setNavSearchQuery] = useState('');
+
+    // IP DINAMIC: Se adaptează automat!
+    const baseUrl = `http://${window.location.hostname}:5000`;
 
     const handleNavSearch = (e) => {
         e.preventDefault();
@@ -29,15 +31,14 @@ export default function Home() {
         }
     };
 
-    // Fetch data from /feed
     const fetchFeedPosts = useCallback(async () => {
         try {
-            const res = await axios.get('http://localhost:5000/api/posts/feed', authConfig);
+            const res = await axios.get(`${baseUrl}/api/posts/feed`, authConfig);
             setPosts(res.data);
         } catch (err) {
             console.error("Error fetching feed:", err);
         }
-    }, [authConfig]);
+    }, [authConfig, baseUrl]);
 
     useEffect(() => {
         if (!token) {
@@ -45,7 +46,7 @@ export default function Home() {
             return;
         }
 
-        axios.get('http://localhost:5000/api/users/me', authConfig)
+        axios.get(`${baseUrl}/api/users/me`, authConfig)
             .then(res => setCurrentUser(res.data))
             .catch(err => {
                 console.error("Error fetching user data:", err);
@@ -56,7 +57,7 @@ export default function Home() {
 
         fetchFeedPosts();
         
-    }, [token, navigate, fetchFeedPosts]);
+    }, [token, navigate, fetchFeedPosts, baseUrl]);
 
     const handleLogout = () => {
         localStorage.removeItem('spice_token');
@@ -69,14 +70,14 @@ export default function Home() {
     // INTERACTIONS
     const handleLike = async (postId) => {
         try {
-            await axios.post(`http://localhost:5000/api/posts/${postId}/like`, {}, authConfig);
+            await axios.post(`${baseUrl}/api/posts/${postId}/like`, {}, authConfig);
             fetchFeedPosts(); 
         } catch (err) { console.error("Error on Like", err); }
     };
 
     const handleSave = async (postId) => {
         try {
-            await axios.post(`http://localhost:5000/api/posts/${postId}/save`, {}, authConfig);
+            await axios.post(`${baseUrl}/api/posts/${postId}/save`, {}, authConfig);
             fetchFeedPosts(); 
         } catch (err) { console.error("Error on Save", err); }
     };
@@ -87,7 +88,7 @@ export default function Home() {
 
         if (!isExpanded) {
             try {
-                const res = await axios.get(`http://localhost:5000/api/posts/${postId}/comments`, authConfig);
+                const res = await axios.get(`${baseUrl}/api/posts/${postId}/comments`, authConfig);
                 setPostComments(prev => ({ ...prev, [postId]: res.data }));
             } catch (err) { console.error("Error loading comments", err); }
         }
@@ -98,9 +99,9 @@ export default function Home() {
         if (!content || !content.trim()) return;
 
         try {
-            await axios.post(`http://localhost:5000/api/posts/${postId}/comments`, { content }, authConfig);
+            await axios.post(`${baseUrl}/api/posts/${postId}/comments`, { content }, authConfig);
             setCommentInputs(prev => ({ ...prev, [postId]: '' }));
-            const res = await axios.get(`http://localhost:5000/api/posts/${postId}/comments`, authConfig);
+            const res = await axios.get(`${baseUrl}/api/posts/${postId}/comments`, authConfig);
             setPostComments(prev => ({ ...prev, [postId]: res.data }));
         } catch (err) { console.error("Error adding comment", err); }
     };
@@ -109,25 +110,16 @@ export default function Home() {
         <div>
             <header className="navbar">
                 <div className="nav-container" style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                    <h1 className="logo" style={{ cursor: 'pointer', margin: 0 }} onClick={() => navigate('/')}>SPICE</h1>
-                    
-                    <form onSubmit={handleNavSearch} style={{ 
-                        display: 'flex', 
-                        width: '100%', 
-                        maxWidth: '400px', 
-                        position: 'absolute', 
-                        left: '50%', 
-                        transform: 'translateX(-50%)' 
-                    }}>
-                        <input 
-                            type="text" 
-                            placeholder="Search users or recipes..." 
-                            value={navSearchQuery}
-                            onChange={(e) => setNavSearchQuery(e.target.value)}
-                            style={{ width: '100%', padding: '8px 15px', borderRadius: '20px', border: '1px solid #ccc', outline: 'none' }}
-                        />
-                        <button type="submit" style={{ display: 'none' }}>Search</button>
-                    </form>
+                    <img 
+                        src={logo} 
+                        alt="Spice Logo" 
+                        className="logo-img" 
+                        onClick={() => navigate('/')} 
+                    />
+                    <input type="text" className="search-bar" placeholder="Search recipes and users..." onClick={() => navigate('/search')} />
+                    <nav className="nav-links">
+                        <button className="btn-primary" onClick={() => navigate('/add-post')}>Post Recipe</button>
+                    </nav>
                 </div>
             </header>
 
@@ -144,24 +136,25 @@ export default function Home() {
 
                         <h2>{currentUser ? currentUser.username : 'Visitor'}</h2>
                         
-                        {token ? (
-                            <p className="view-profile-button" onClick={() => navigate('/view-profile')}>View profile</p>
-                        ) : (
-                            <p className="view-profile-button" onClick={() => navigate('/auth')}>Log in</p>
-                        )}
-
                         <ul className="sidebar-menu">
-                            <li><a href="#">Saved Recipes</a></li>
-                            <li><a href="#">Messages</a></li>
-                            <li><a href="#" onClick={() => navigate('/groups')}>Communities</a></li>
-                            <li><a href="#" onClick={handleLogout} style={{ color: 'red', fontWeight: 'bold' }}>Log out</a></li>
+                            {token ? (
+                                <li><a href="#" onClick={(e) => { e.preventDefault(); navigate('/view-profile'); }}>View Profile</a></li>
+                            ) : (
+                                <li><a href="#" onClick={(e) => { e.preventDefault(); navigate('/auth'); }}>Log in</a></li>
+                            )}
                             
+                            <li><a href="#" onClick={(e) => { e.preventDefault(); navigate('/saved-recipes'); }}>Saved Recipes</a></li>
+                            <li><a href="#" onClick={(e) => { e.preventDefault(); navigate('/chat'); }}> Messages</a></li>
+                            <li><a href="#" onClick={(e) => { e.preventDefault(); navigate('/groups'); }}> Communities</a></li>
+                            
+                            {token && (
+                                <li><a href="#" onClick={(e) => { e.preventDefault(); handleLogout(); }} style={{ color: 'red', fontWeight: 'bold' }}> Log out</a></li>
+                            )}
                         </ul>
                     </div>
                 </aside>
 
                 <main className="feed">
-                    {/* Create Post Section */}
                     {token && (
                         <div className="create-post" onClick={() => navigate('/add-post')} style={{ cursor: 'pointer', marginBottom: '20px' }}>
                             <input 
@@ -177,7 +170,7 @@ export default function Home() {
                     {!token ? (
                         <p style={{ textAlign: 'center', color: '#666' }}>Log in to see the latest updates.</p>
                     ) : posts.length === 0 ? (
-                        <p style={{ textAlign: 'center', color: '#666' }}>Your feed is empty. Follow other chefs to see their recipes!</p>
+                        <p style={{ textAlign: 'center', color: '#666' }}>Your feed is empty. Post a recipe or follow other chefs!</p>
                     ) : (
                         posts.map(post => (
                             <article key={post.id} className="post" style={{ marginBottom: '20px' }}>
@@ -206,18 +199,17 @@ export default function Home() {
                                         className="action-btn" onClick={() => handleLike(post.id)}
                                         style={{ color: post.is_liked ? '#ff6b6b' : 'inherit', fontWeight: post.is_liked ? 'bold' : 'normal' }}
                                     >
-                                        {post.is_liked ? '❤️ Liked' : '🤍 Like'} ({post.likes_count || 0})
+                                        {post.is_liked ? ' Liked' : ' Like'} ({post.likes_count || 0})
                                     </button>
-                                    <button className="action-btn" onClick={() => handleToggleComments(post.id)}>💬 Comment</button>
+                                    <button className="action-btn" onClick={() => handleToggleComments(post.id)}> Comment</button>
                                     <button 
                                         className="action-btn" onClick={() => handleSave(post.id)}
                                         style={{ color: post.is_saved ? '#4ecdc4' : 'inherit', fontWeight: post.is_saved ? 'bold' : 'normal' }}
                                     >
-                                        {post.is_saved ? '✅ Saved' : '💾 Save'}
+                                        {post.is_saved ? ' Saved' : ' Save'}
                                     </button>
                                 </div>
 
-                                {/* COMMENTS SECTION */}
                                 {expandedComments[post.id] && (
                                     <div className="comments-section" style={{ padding: '15px', borderTop: '1px solid #eee', backgroundColor: '#fafafa', borderBottomLeftRadius: '10px', borderBottomRightRadius: '10px' }}>
                                         <div className="comments-list" style={{ marginBottom: '15px', maxHeight: '200px', overflowY: 'auto' }}>
